@@ -1,4 +1,6 @@
 from cliente_api import ClienteAPI, ErroAPI
+import getpass
+import warnings
 
 
 STATUS = ("Quero ler", "Lendo", "Lido", "Relendo", "Abandonado")
@@ -216,7 +218,21 @@ def gerenciar_autores(api: ClienteAPI) -> None:
 
 
 def executar(api: ClienteAPI | None = None) -> None:
+    sessao_propria = api is None
     api = api or ClienteAPI()
+    if sessao_propria:
+        email = input("E-mail do Book Vault: ").strip()
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("error", getpass.GetPassWarning)
+                senha = getpass.getpass("Senha: ")
+            api.requisitar("POST", "/auth/login", {"email": email, "senha": senha})
+        except getpass.GetPassWarning:
+            print("Use um terminal que permita digitar a senha sem exibi-la.")
+            return
+        except (ErroAPI, ConnectionError) as erro:
+            print(erro)
+            return
     acoes = {
         "1": cadastrar_livro,
         "2": consultar_biblioteca,
@@ -231,6 +247,11 @@ def executar(api: ClienteAPI | None = None) -> None:
               "\n4. Alterar status de leitura\n5. Gerenciar autores\n6. Excluir livro\n7. Editar livro\n0. Sair")
         opcao = input("Opção: ").strip()
         if opcao == "0":
+            if sessao_propria:
+                try:
+                    api.requisitar("POST", "/auth/logout")
+                except (ErroAPI, ConnectionError) as erro:
+                    print(erro)
             print("Até a próxima leitura!")
             return
         acao = acoes.get(opcao)

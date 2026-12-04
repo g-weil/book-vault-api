@@ -61,15 +61,16 @@ e `bookvault`. A imagem é baixada no primeiro início.
 - `127.0.0.1:5432:5432`: disponibiliza o banco somente neste computador.
 - `postgres-data:/var/lib/postgresql`: volume persistente, com o caminho da imagem 18.
 - `healthcheck`: verifica se o PostgreSQL aceita conexões; não testa a API nem a migração.
-- `name`: mantém separado o projeto Compose do banco e o Compose atual da aplicação.
+- `name`: mantém o mesmo projeto nos dois arquivos Compose, reutilizando o volume.
 
 O usuário `bookvault` é administrador do banco para o desenvolvimento local.
 A configuração de produção deverá usar um usuário da aplicação com permissões limitadas.
-A consulta com `psql` dentro do contêiner usa a conexão local; a autenticação TCP
-com senha será verificada quando conectarmos a API.
+A consulta com `psql` dentro do contêiner usa a conexão local; a conexão TCP com
+senha pela API/Psycopg já foi validada na migração.
 
 Se a porta 5432 já estiver ocupada, não encerre outro banco: altere somente a porta
-do computador para `127.0.0.1:5433:5432` e utilize 5433 na futura conexão da API.
+do computador para `127.0.0.1:5433:5432`. Clientes executados no host usam 5433;
+a aplicação no Compose continua usando `postgres:5432` pela rede interna.
 
 ## Parar e iniciar novamente
 
@@ -92,7 +93,12 @@ dados sem planejar a atualização do PostgreSQL.
 As variáveis `POSTGRES_*` inicializam um volume vazio. Editar a senha no arquivo
 depois da primeira execução não altera a senha de um banco já criado.
 
-## Próximas etapas
+## Histórico da migração concluída
+
+As etapas abaixo registram a transferência original de cinco tabelas. A instalação
+atual já possui contas, sessões, bibliotecas privadas e notas. Não repetir o
+importador legado nem a atribuição inicial de livros sobre esses dados. Para mover
+a instalação atual, usar backup completo PostgreSQL e restauração planejada.
 
 ### Conexão e operações preparadas — etapas 1 e 2
 
@@ -115,14 +121,16 @@ especiais da senha precisam de codificação em URL; ao construir em Python, pre
 `sqlalchemy.engine.URL.create`, que recebe a senha original sem concatená-la.
 Não compartilhe a URL real nem a grave em arquivos versionados.
 
-Sem `DATABASE_URL`, a aplicação continua utilizando o SQLite anterior. O arquivo
-`.env.postgres` é lido pelo Compose, não automaticamente pelo processo Python.
+Sem `DATABASE_URL` e sem `POSTGRES_HOST`, o código utiliza SQLite. No Compose,
+`POSTGRES_HOST=postgres` seleciona PostgreSQL mesmo sem URL explícita. O arquivo
+`.env.postgres` é lido pelo Compose, não automaticamente pelo Python no computador.
 
 O teste de conexão com `engine.connect()` e `SELECT 1` verifica conectividade e
 autenticação; criar o engine sozinho não verifica isso.
 
 A inicialização agora cria as tabelas tanto em SQLite quanto em PostgreSQL, sem
-apagá-las. Também preserva a adaptação aditiva da coluna de capa em bancos antigos.
+apagá-las. Acrescenta capa opcional em `livros` e avaliação com CHECK em
+`biblioteca_usuario` quando faltarem em bancos anteriores.
 Esse preparo usa `create_all` e inspeção; ainda não há um sistema geral de migrações
 versionadas. Mudanças futuras na estrutura precisam ser planejadas separadamente.
 
@@ -139,9 +147,9 @@ Cadastro, edição e exclusão de autores e livros, alteração de status e carg
 catálogo usam esse controle. Se houver volume elevado de escritas no futuro,
 reavaliar essa estratégia para permitir maior concorrência.
 
-**Sem `DATABASE_URL`, o código ainda usa SQLite por compatibilidade.** Depois da
-transferência, inicie a API com a URL PostgreSQL para continuar usando a biblioteca
-migrada. Não volte a cadastrar dados no SQLite, pois os dois bancos não sincronizam.
+**Sem URL e sem host PostgreSQL, o código usa SQLite por compatibilidade.** Depois
+da transferência, use o Compose integrado ou configure explicitamente a conexão.
+Não volte a cadastrar dados no SQLite, pois os dois bancos não sincronizam.
 A API agora inicia pelo Compose com `POSTGRES_HOST=postgres` e os campos
 `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` do arquivo local. Não depende
 de variável temporária do terminal. `DATABASE_URL` explícita continua tendo
@@ -150,7 +158,7 @@ SQLite. Utilize o Compose integrado para trabalhar com a biblioteca migrada.
 
 ### Backup e transferência — etapa 3
 
-`migracao.py` faz uma cópia única e exige um PostgreSQL vazio. Não apaga nem mescla
+`migracao.py` faz uma cópia única das cinco tabelas legadas em destino vazio. Não apaga nem mescla
 registros existentes no destino. Não execute a API no destino antes da cópia:
 a carga automática de gêneros já o deixaria preenchido.
 
@@ -167,6 +175,10 @@ Procedimento para uma nova instalação, não para repetir no banco já migrado:
 
 4. Conferir o relatório das cinco tabelas e o caminho do backup.
 5. Iniciar a API com `DATABASE_URL` apontando para o destino conferido.
+
+A ferramenta não transporta `usuarios`, `sessoes_usuario` ou `biblioteca_usuario`;
+fontes com dados nessas tabelas são recusadas. Não usar esse procedimento para a
+instalação atual, mesmo que as tabelas de catálogo de um destino pareçam vazias.
 
 A ferramenta bloqueia escritas SQLite durante a operação, gera um backup pela API
 `sqlite3.backup`, verifica integridade e chaves estrangeiras e lê somente esse
@@ -211,7 +223,25 @@ O workflow executa em push, pull request e acionamento manual. Sua configuraçã
 local não confirma uma execução no GitHub: após commit e push, confira o resultado
 na aba Actions e os detalhes das etapas em caso de falha.
 
-1. Atualizar o README para a configuração definitiva; o guia da VPS já descreve os dois serviços.
-2. Commitar, enviar e conferir a execução do workflow no GitHub.
+Em 02/12/2026, README e guias foram revisados para contas, isolamento e avaliações.
+As futuras alterações devem continuar documentadas. Após um envio autorizado ao
+GitHub, conferir a execução do workflow; esta revisão não criou commit nem push.
+
+## Estado atual e conferências práticas
+
+A inicialização faz alterações aditivas; não recria dados existentes. Foram
+validados backups restaurados e preservação de sete livros/vínculos nos cortes
+locais posteriores à transferência inicial. Esses números são históricos, não
+um limite ou uma massa de dados distribuída com o projeto.
+
+O status pessoal e a avaliação vêm de `biblioteca_usuario`. O campo legado de
+status em `livros` não deve ser sincronizado novamente após o corte. Instalar
+uma imagem antiga que volte a usar o estado global pode contrariar o isolamento;
+planejar compatibilidade antes de uma reversão.
+
+Use `/health` para verificar a aplicação sem login. Livros, autores e gêneros
+exigem sessão e não são endpoints de healthcheck. A última suíte completa passou
+com 113 testes; os dados da biblioteca real não são usados nos testes. Consulte
+[usuários e avaliações](USUARIOS.md) e [backup na VPS](DEPLOY_VPS.md#backup-do-postgresql).
 
 Referência: [imagem oficial PostgreSQL](https://hub.docker.com/_/postgres).

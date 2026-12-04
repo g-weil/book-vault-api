@@ -1,7 +1,8 @@
 import json
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
-from urllib.request import Request, urlopen
+from urllib.request import Request, build_opener, HTTPCookieProcessor
+from http.cookiejar import CookieJar
 
 
 class ErroAPI(Exception):
@@ -23,17 +24,30 @@ class ErroAPI(Exception):
 class ClienteAPI:
     def __init__(self, endereco: str = "http://127.0.0.1:8000"):
         self.endereco = endereco.rstrip("/")
+        self.cookies = CookieJar()
+        self.opener = build_opener(HTTPCookieProcessor(self.cookies))
+        self.csrf_token = None
 
     def requisitar(self, metodo: str, caminho: str, dados=None, parametros=None):
         url = self.endereco + caminho
         if parametros:
             url += "?" + urlencode(parametros)
         corpo = json.dumps(dados).encode("utf-8") if dados is not None else None
-        pedido = Request(url, data=corpo, method=metodo, headers={"Content-Type": "application/json"})
+        headers = {"Content-Type": "application/json"}
+        if caminho == "/auth/login":
+            headers["X-BookVault-Client"] = "book-vault"
+        if self.csrf_token and metodo not in {"GET", "HEAD"}:
+            headers["X-CSRF-Token"] = self.csrf_token
+        pedido = Request(url, data=corpo, method=metodo, headers=headers)
         try:
-            with urlopen(pedido, timeout=10) as resposta:
+            with self.opener.open(pedido, timeout=10) as resposta:
                 conteudo = resposta.read()
-                return json.loads(conteudo) if conteudo else None
+                resultado = json.loads(conteudo) if conteudo else None
+                if caminho in {"/auth/login", "/auth/me"} and resultado:
+                    self.csrf_token = resultado["csrf_token"]
+                if caminho == "/auth/logout":
+                    self.csrf_token = None
+                return resultado
         except HTTPError as erro:
             with erro:
                 conteudo = erro.read()

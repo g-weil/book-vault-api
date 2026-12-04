@@ -12,12 +12,34 @@ let versaoBiblioteca = 0;
 let livroFiltroId = null;
 
 async function requisitar(caminho, opcoes = {}) {
+  const versao = versaoSessao;
+  if (!sessaoAtual) throw new Error("Entre na sua conta para continuar.");
+  // Detecta expiração e troca de conta em outra aba antes de consultar ou gravar.
+  const conta = await fetch("/auth/me", { credentials: "same-origin" });
+  if (versao !== versaoSessao) throw new Error("A sessão mudou. Tente novamente.");
+  if (conta.status === 401) {
+    encerrarSessaoVisual("Sua sessão expirou. Entre novamente.");
+    throw new Error("Sua sessão expirou.");
+  }
+  if (!conta.ok) throw new Error("Não foi possível confirmar sua sessão.");
+  const sessao = await conta.json();
+  if (versao !== versaoSessao) throw new Error("A sessão mudou. Tente novamente.");
+  if (sessao.usuario.id !== sessaoAtual.usuario.id) {
+    encerrarSessaoVisual("A conta conectada mudou em outra aba. Recarregue a página para continuar.");
+    throw new Error("A conta conectada mudou.");
+  }
+  sessaoAtual = sessao;
+  if (opcoes.method && !["GET", "HEAD"].includes(opcoes.method)) {
+    opcoes = { ...opcoes, headers: { ...opcoes.headers, "X-CSRF-Token": sessao.csrf_token } };
+  }
   // Uma URL relativa usa o mesmo servidor que entregou o HTML.
   const resposta = await fetch(caminho, opcoes);
+  if (versao !== versaoSessao) throw new Error("A sessão mudou. Tente novamente.");
   // DELETE bem-sucedido retorna 204, sem JSON para converter.
   if (resposta.status === 204) return null;
   const dados = await resposta.json();
   if (!resposta.ok) {
+    if (resposta.status === 401) encerrarSessaoVisual("Sua sessão expirou. Entre novamente.");
     const detalhe = dados.detail;
     const texto = Array.isArray(detalhe)
       ? detalhe.map(erro => erro.msg).join(" ")
@@ -46,6 +68,18 @@ function criarCard(livro) {
     etiqueta.textContent = genero.nome;
     generos.append(etiqueta);
   }
+  const resumoNota = card.querySelector(".rating-display");
+  const estrelasNota = card.querySelector(".rating-stars");
+  const temNota = livro.avaliacao != null;
+  estrelasNota.hidden = !temNota;
+  desenharEstrelas(estrelasNota, livro.avaliacao);
+  card.querySelector(".rating-value").textContent = temNota ? `${textoNota(livro.avaliacao)} / 5` : "Sem avaliação";
+  resumoNota.setAttribute("aria-label", temNota ? `Avaliação: ${textoNota(livro.avaliacao)} de 5 estrelas` : "Sem avaliação");
+  const avaliar = card.querySelector(".rating-button");
+  avaliar.hidden = !permiteAvaliar(livro) && !temNota;
+  avaliar.textContent = temNota ? permiteAvaliar(livro) ? "Editar avaliação" : "Ver avaliação" : "Avaliar";
+  avaliar.setAttribute("aria-label", `${avaliar.textContent}: ${livro.titulo}`);
+  avaliar.addEventListener("click", () => abrirModalAvaliacao(livro));
   const imagem = card.querySelector(".cover-image");
   const padrao = card.querySelector(".cover-placeholder");
   if (livro.capa_url && /^https?:\/\//i.test(livro.capa_url)) {
@@ -332,6 +366,7 @@ formCadastro.addEventListener("submit", async evento => {
   erroCadastro.textContent = "";
   bloquearCadastro(true);
   salvarCadastro.textContent = emEdicao ? "Salvando…" : "Cadastrando…";
+  const sessaoDaOperacao = versaoSessao;
   try {
     const resposta = await requisitar(emEdicao ? `/livros/${livroEmEdicao.id}` : "/livros", {
       method: emEdicao ? "PATCH" : "POST",
@@ -347,6 +382,7 @@ formCadastro.addEventListener("submit", async evento => {
       ? `${resposta.mensagem}. Autores reutilizados: ${reutilizados.join(", ")}.`
       : resposta.mensagem;
     await mostrarResultadoCadastro(resposta.livro, texto);
+    oferecerAvaliacao(resposta.livro, sessaoDaOperacao);
   } catch (erro) {
     if (!emEdicao && erro.codigo === 409 && erro.detalhe?.livro) {
       livroDuplicado = erro.detalhe.livro;
@@ -378,12 +414,14 @@ document.querySelector("#alterar-duplicado").addEventListener("click", async () 
   if (livroDuplicado.status === document.querySelector("#cadastro-status").value) return;
   bloquearCadastro(true);
   erroCadastro.textContent = "";
+  const sessaoDaOperacao = versaoSessao;
   try {
     const livro = await requisitar(`/livros/${livroDuplicado.id}/status`, {
       method: "PATCH", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ status: document.querySelector("#cadastro-status").value }),
     });
     await mostrarResultadoCadastro(livro, "Status do livro existente atualizado.");
+    oferecerAvaliacao(livro, sessaoDaOperacao);
   } catch (erro) {
     erroCadastro.textContent = erro instanceof TypeError ? "Sem conexão com a API. Tente novamente." : erro.message;
   } finally {
@@ -440,6 +478,7 @@ formStatus.addEventListener("submit", async evento => {
   }
   bloquearStatus(true);
   erroStatus.textContent = "";
+  const sessaoDaOperacao = versaoSessao;
   try {
     const livro = await requisitar(`/livros/${livroStatus.id}/status`, {
       method: "PATCH", headers: { "Content-Type": "application/json" },
@@ -451,6 +490,7 @@ formStatus.addEventListener("submit", async evento => {
     const notificacao = document.querySelector("#notificacao");
     notificacao.textContent = `Status de “${livro.titulo}” atualizado para “${livro.status}”.`;
     notificacao.hidden = false;
+    oferecerAvaliacao(livro, sessaoDaOperacao);
   } catch (erro) {
     erroStatus.textContent = erro instanceof TypeError
       ? "Sem conexão com a API. A seleção foi mantida; tente novamente."
@@ -551,6 +591,7 @@ async function carregarAutores() {
       const nome = document.createElement("td");
       nome.textContent = autor.nome;
       const acoes = document.createElement("td");
+      acoes.hidden = sessaoAtual?.usuario.papel !== "administrador";
       const editar = document.createElement("button");
       editar.type = "button";
       editar.className = "edit-button";
@@ -638,6 +679,7 @@ let autorEmEdicao = null;
 let autorEnviando = false;
 
 function abrirModalAutor(autor = null) {
+  if (autor && sessaoAtual?.usuario.papel !== "administrador") return;
   autorEmEdicao = autor;
   campoNomeAutor.value = autor ? autor.nome : "";
   erroAutor.textContent = "";
@@ -726,6 +768,7 @@ let autorParaExcluir = null;
 let exclusaoAutorEnviando = false;
 
 function abrirExclusaoAutor(autor) {
+  if (sessaoAtual?.usuario.papel !== "administrador") return;
   autorParaExcluir = autor;
   document.querySelector("#autor-exclusao").textContent = `[${autor.id}] ${autor.nome}`;
   erroExcluirAutor.textContent = "";
@@ -929,4 +972,54 @@ document.querySelector("#limpar-titulo-livros").addEventListener("click", async 
   await carregarBiblioteca();
 });
 
-carregarBiblioteca();
+function limparDadosDaConta() {
+  limparAvaliacao();
+  versaoBiblioteca++;
+  versaoBuscaAutores++;
+  versaoSugestoes++;
+  versaoCargaGeneros++;
+  clearTimeout(temporizadorBuscaAutores);
+  clearTimeout(temporizadorSugestoes);
+  clearTimeout(temporizadorTitulo);
+  livros = [];
+  livroSelecionado = livroDuplicado = livroEmEdicao = livroStatus = livroExclusao = null;
+  autorEmEdicao = autorParaExcluir = null;
+  autorFiltro = null;
+  livroFiltroId = null;
+  generosDisponiveis = false;
+  filtro.value = "";
+  campoTituloLivros.value = campoAutorLivros.value = nomeAutor.value = "";
+  estante.replaceChildren();
+  listaAutores.replaceChildren();
+  sugestoesAutores.replaceChildren();
+  sugestoesTitulos.replaceChildren();
+  sugestoesAutores.hidden = sugestoesTitulos.hidden = true;
+  document.querySelector("#cadastro-generos").replaceChildren();
+  document.querySelector("#quantidade").textContent = "—";
+  document.querySelector("#quantidade-autores").textContent = "—";
+  document.querySelector("#tabela-autores").hidden = true;
+  for (const id of ["notificacao", "notificacao-autores", "autor-filtro-atual", "titulo-filtro-atual"]) {
+    document.querySelector(`#${id}`).hidden = true;
+    document.querySelector(`#${id}`).textContent = "";
+  }
+  for (const id of ["cadastro-titulo", "cadastro-autores", "cadastro-capa", "capa-url", "autor-nome"]) document.querySelector(`#${id}`).value = "";
+  for (const id of ["livro-modal", "livro-status", "livro-exclusao", "autor-exclusao", "mensagem-busca-titulo", "mensagem-busca-livros"]) {
+    document.querySelector(`#${id}`).textContent = "";
+  }
+  for (const form of [formulario, formCadastro, formStatus, formExclusao, formAutor, formExcluirAutor]) form.reset?.();
+  for (const id of ["dados-duplicado", "pergunta-duplicado", "erro-capa", "erro-cadastro", "erro-status", "erro-exclusao", "erro-autor", "erro-excluir-autor"]) {
+    document.querySelector(`#${id}`).textContent = "";
+  }
+  for (const dialogo of [modal, modalCadastro, modalStatus, modalExclusao, modalAutor, modalExcluirAutor]) {
+    if (dialogo.open) dialogo.close();
+  }
+  areaBiblioteca.hidden = false;
+  areaAutores.hidden = true;
+  navBiblioteca.classList.add("nav-active");
+  navAutores.classList.remove("nav-active");
+  navBiblioteca.setAttribute("aria-current", "page");
+  navAutores.removeAttribute?.("aria-current");
+}
+
+atualizar.disabled = true;
+inicializarSessao();

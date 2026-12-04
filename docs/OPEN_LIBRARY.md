@@ -1,8 +1,11 @@
 # Open Library — revisão e plano de integração
 
-Revisão em 16/11/2026. A integração e o catálogo multiusuário ainda não foram
-implementados. Este documento compara as regras publicadas com o uso planejado;
-não representa uma autorização individual concedida pela Open Library.
+Revisão das diretrizes externas: 16/11/2026. Atualização do estado do projeto:
+02/12/2026. A integração externa permanece não implementada; contas, catálogo
+local compartilhado, bibliotecas privadas e avaliações já estão implementados.
+Esta revisão documental não fez uma nova verificação dos termos externos. As
+orientações abaixo registram a análise anterior e devem ser revalidadas ao retomar
+a integração; não são autorização individual concedida pela Open Library.
 
 ## Conclusão
 
@@ -75,18 +78,21 @@ a documentação agradece esse crédito, sem apresentá-lo como condição geral
 - Busca local e consulta externa sob demanda; não baixar dumps nesta etapa.
 - Cadastro manual para livros não encontrados. A decisão mais recente prioriza
   catálogo local compartilhado com sugestões de cadastros e bibliotecas privadas;
-  substitui a proposta de registros particulares. Fechar permissões de curadoria
-  antes de implementar. A integração externa está em espera enquanto fazemos usuários.
+  substitui a proposta de registros particulares. Contas comuns personalizam suas
+  entradas; administração corrige/exclui autores globais. A integração externa
+  continua em espera; a busca explícita no catálogo local também está pendente.
 - Confirmar pelo menos um gênero do nosso catálogo ao adicionar um livro externo.
   Incluir `Outros`, mantendo a escolha explícita; não criar gêneros automaticamente.
 - Um usuário comum não pode alterar metadados compartilhados e afetar outras contas.
-- Essas decisões exigem nova modelagem e migração com preservação dos livros atuais.
-  Ainda definir obra/edição, vínculos de gêneros pessoais e permissões administrativas.
+- O vínculo particular já contém status, nota e personalizações, incluindo gêneros,
+  com os livros anteriores preservados. Ao integrar o fornecedor, ainda definir
+  identidade de obra/edição, IDs externos, correspondência e curadoria bibliográfica.
 
 ## Antes de implementar
 
-Fechar a modelagem de catálogo e biblioteca, depois usuários/isolamento, cliente
-externo com cache/limites e a interface de seleção. Testar as falhas do fornecedor
+Usuários e isolamento já foram concluídos. Implementar a busca/seleção no catálogo
+local e, ao retomar a integração, o cliente externo com cache/limites e a interface
+de seleção. Testar as falhas do fornecedor
 com respostas simuladas; não usar a API pública como dependência da suíte de CI.
-Verificar fonte/contato, termos gerais e plano de publicação. O sistema atual ainda
-não oferece autenticação ou bibliotecas privadas.
+Verificar fonte/contato, termos gerais e plano de publicação. A implementação atual
+não faz chamadas à Open Library nem depende desse serviço nos testes.

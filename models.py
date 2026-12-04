@@ -1,10 +1,14 @@
 from enum import Enum
 from datetime import datetime
+from decimal import Decimal
 
-from sqlalchemy import Boolean, CheckConstraint, Column, DateTime, Enum as SqlEnum, ForeignKey, JSON, String, Table, UniqueConstraint, func
+from sqlalchemy import Boolean, CheckConstraint, Column, DateTime, Enum as SqlEnum, ForeignKey, JSON, Numeric, String, Table, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from database import Base
+
+
+AVALIACAO_CHECK = "avaliacao IS NULL OR avaliacao IN (0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5)"
 
 
 class StatusLeitura(str, Enum):
@@ -39,6 +43,16 @@ class Usuario(Base):
     ), default=PapelUsuario.USUARIO)
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     biblioteca: Mapped[list["BibliotecaUsuario"]] = relationship(back_populates="usuario")
+
+
+class SessaoUsuario(Base):
+    __tablename__ = "sessoes_usuario"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    expira_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 # A chave primária composta impede repetir o mesmo vínculo.
@@ -86,8 +100,7 @@ class Livro(Base):
     # Títulos iguais são permitidos quando o conjunto de autores é diferente.
     titulo_normalizado: Mapped[str] = mapped_column(String, index=True)
     capa_url: Mapped[str | None] = mapped_column(String, nullable=True)
-    # Campo legado preservado durante a transição. As rotas atuais ainda o usam;
-    # após adaptar autenticação e endpoints, o status pessoal será o do vínculo.
+    # Campo legado preservado; as rotas usam BibliotecaUsuario.status.
     status: Mapped[StatusLeitura] = mapped_column(
         SqlEnum(
             StatusLeitura,
@@ -110,11 +123,14 @@ class BibliotecaUsuario(Base):
     __tablename__ = "biblioteca_usuario"
     __table_args__ = (
         UniqueConstraint("usuario_id", "livro_id", name="uq_biblioteca_usuario_livro"),
+        CheckConstraint(AVALIACAO_CHECK, name="avaliacao_permitida"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), index=True)
     livro_id: Mapped[int] = mapped_column(ForeignKey("livros.id"), index=True)
+    # Sem escala fixa no SQL: rejeitar 3.51 em vez de arredondá-lo para 3.5.
+    avaliacao: Mapped[Decimal | None] = mapped_column(Numeric(asdecimal=True), nullable=True)
     status: Mapped[StatusLeitura] = mapped_column(SqlEnum(
         StatusLeitura, native_enum=False, create_constraint=True, validate_strings=True,
         name="status_biblioteca", values_callable=lambda statuses: [status.value for status in statuses],

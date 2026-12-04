@@ -13,8 +13,10 @@ Atue como mentor técnico de uma pessoa que está aprendendo desenvolvimento de 
 - Preserve decisões registradas em REQUISITOS.md. Caso encontre ambiguidades, apresente as opções e peça a decisão antes de alterar regras de negócio.
 - Não execute migrações destrutivas nem apague dados sem aprovação.
 
-## Stack inicial
-Python, FastAPI, SQLAlchemy, SQLite e Pydantic. Inicialmente sem frontend; uso de Swagger/OpenAPI para testar endpoints.
+## Stack atual
+Python 3.12, FastAPI, SQLAlchemy e Pydantic. PostgreSQL 18 com Psycopg 3 no Docker Compose; SQLite para compatibilidade e testes. Frontend em HTML, CSS e JavaScript, menu de terminal e Swagger/OpenAPI. Contas, bibliotecas particulares e avaliações já implementadas. Consultar REQUISITOS.md e os guias em docs/ para o estado vigente; não presumir que planos históricos ainda estejam pendentes.
 
-## Primeiro passo recomendado
+## Primeiro passo recomendado (histórico do início)
 Começar com modelagem das entidades, chaves e relacionamentos, depois ambiente virtual e estrutura mínima de pastas. Não construir todos os endpoints imediatamente.
+
+Essa preparação inicial já foi concluída. Na retomada, conferir o código e a documentação atuais e escolher uma etapa pequena, preservando o método de mentoria acima.
