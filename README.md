@@ -5,6 +5,10 @@ Biblioteca pessoal para organizar livros, autores, gêneros e o andamento das le
 ## Funcionalidades e tecnologias
 
 - Cadastro, consulta, edição e exclusão de livros e autores.
+- Contas com login por e-mail/senha, sessões de 24 horas ou 30 dias e bibliotecas particulares.
+- Limitação temporária de login/cadastro por IP, com resposta 429 e prazo de espera.
+- Avaliações particulares de 0,5 a 5 estrelas, com meias estrelas e edição/remoção.
+- Catálogo compartilhado com status e alterações pessoais separados por usuário.
 - Biblioteca em cards, capas opcionais e formulários em modais.
 - Busca por título e autor, combinada com filtro de status.
 - Vários autores e gêneros por livro, com catálogo fixo de 19 gêneros, incluindo **Outros**.
@@ -23,6 +27,10 @@ Biblioteca pessoal para organizar livros, autores, gêneros e o andamento das le
 | Interface web | HTML, CSS e JavaScript puro |
 | Testes | unittest, HTTP e JavaScript com Node.js |
 | Implantação | Docker e Docker Compose |
+
+Revisão documental: **02/12/2026**. Implementação verificada localmente, com
+**113 testes aprovados** na última suíte completa. A hospedagem pública ainda não
+foi executada; os preparativos pendentes estão no final deste documento.
 
 ## Executar com Docker — recomendado
 
@@ -65,6 +73,10 @@ O comando baixa as imagens necessárias, constrói a aplicação e inicia os doi
 
 A aplicação serve a API e os arquivos estáticos do frontend no mesmo contêiner. O PostgreSQL fica em outro contêiner, com volume persistente. A API aguarda o banco estar pronto e cria as tabelas e o catálogo de gêneros, sem apagar registros existentes. Uma instalação nova começa sem livros; a biblioteca do desenvolvedor não é incluída na imagem.
 
+Uma conta criada no site é sempre comum e começa com biblioteca vazia. A conta
+administrativa é preparada por procedimento local controlado, sem privilégios no
+formulário público. Para uma instalação nova, veja [a preparação administrativa](docs/USUARIOS.md#preparar-a-primeira-conta-administrativa-em-uma-instalação-nova).
+
 Se aparecer `ERR_CONNECTION_REFUSED`, confira se o Docker está executando e consulte `docker compose ps` e `docker compose logs --tail=100 book-vault`. Atualizar a página não inicia o servidor.
 
 ### Iniciar novamente, atualizar e parar
@@ -84,6 +96,21 @@ O código é copiado para a imagem; mudanças locais exigem reconstrução. `doc
 
 ## Como usar a interface web
 
+Abra [o site](http://127.0.0.1:8000/). Use **Criar conta** para informar nome,
+e-mail, senha de 7 a 128 caracteres e confirmação. Após cadastrar, use **Entrar**;
+o e-mail já estará preenchido. Quem já tem conta pode entrar diretamente. A sessão
+dura 24 horas por padrão, ou 30 dias ao marcar **Manter conectado**, e é recuperada ao recarregar a página. **Sair** encerra a sessão e
+limpa os dados exibidos. O frontend envia o CSRF automaticamente.
+
+O Swagger continua disponível para testes técnicos: `POST /auth/login` exige
+`x-bookvault-client: book-vault`; escritas protegidas exigem `x-csrf-token` obtido
+no login ou em `GET /auth/me`. Veja o [guia de usuários](docs/USUARIOS.md).
+
+Cada conta vê e altera somente sua biblioteca. Excluir um livro remove seu vínculo,
+preservando o catálogo e outras contas. Edições ficam na entrada particular; autores
+particulares sem registro público podem retornar `id: null`. Corrigir/excluir um
+autor do catálogo exige conta administrativa. O menu já pede login com senha oculta.
+
 ### Cadastrar livro
 
 1. Abra o formulário de cadastro na biblioteca.
@@ -95,7 +122,10 @@ O código é copiado para a imagem; mudanças locais exigem reconstrução. `doc
 
 O banco guarda somente o endereço da capa. O navegador carrega a imagem desse endereço; se estiver vazio ou a imagem falhar, aparece uma capa padrão.
 
-Um livro é duplicado quando possui o mesmo título normalizado e o mesmo conjunto de autores, independentemente da ordem dos nomes. Títulos iguais com conjuntos de autores diferentes são permitidos.
+Na própria biblioteca, título normalizado e conjunto de autores identificam uma
+duplicidade, independentemente da ordem dos nomes. Títulos iguais com autores
+diferentes são permitidos. Outra conta pode adicionar o mesmo livro e ter status,
+nota e personalizações independentes, reutilizando o catálogo compartilhado.
 
 Ao tentar cadastrar um livro existente:
 
@@ -104,7 +134,7 @@ Ao tentar cadastrar um livro existente:
 
 ### Consultar a biblioteca
 
-Os cards mostram título, autores, gêneros, capa e status atual.
+Os cards mostram título, autores, gêneros, capa, status e avaliação particular.
 
 - **Título:** digite parte do nome e selecione uma sugestão para localizar um livro específico. As sugestões distinguem os livros pelos autores e ID.
 - **Autor:** digite parte do nome, selecione um autor encontrado e consulte seus livros.
@@ -113,6 +143,10 @@ Os cards mostram título, autores, gêneros, capa e status atual.
 Os filtros podem ser combinados e limpos separadamente. As buscas são atualizadas enquanto você digita; Enter antecipa a pesquisa. Use a atualização da biblioteca para buscar novamente os dados após alterações feitas pelo Swagger ou terminal.
 
 Título e autor são pesquisados pela API. O filtro de status é aplicado pelo JavaScript sobre os livros recebidos. As comparações normalizam espaços e usam `casefold()`, sem remover acentos.
+
+As sugestões de autores vêm do catálogo compartilhado. Um nome particular sem
+registro público não aparece nessas sugestões; a API permite pesquisá-lo por
+`autor_nome`. A pesquisa de títulos já considera os títulos particulares.
 
 Uma biblioteca vazia apresenta **Sua biblioteca está vazia**. Consultas sem resultados são bem-sucedidas e retornam HTTP 200.
 
@@ -128,11 +162,16 @@ Mantenha os valores preenchidos para preservar o que não deseja alterar. Uma li
 
 Deixar autores em branco na edição preserva os atuais; não os substitui por Autor desconhecido. Pelo menos um gênero continua obrigatório. Apagar a URL remove a capa personalizada. Cancelar não grava alterações.
 
-A edição não permite criar uma combinação de título e autores já pertencente a outro livro. Alterar autores em um livro muda seus vínculos; para renomear um autor em todos os livros, use a área **Autores**.
+A edição não permite duplicar outra entrada da própria biblioteca. Alterações de
+título/autores/gêneros/capa ficam na sua entrada particular, sem corrigir o catálogo
+global. Autores particulares sem registro compartilhado retornam `id: null`.
+Corrigir um autor compartilhado na área **Autores** exige conta administrativa.
 
 ### Excluir livro
 
-Use a ação de exclusão no card, confira o livro apresentado e confirme. A exclusão é definitiva e remove o livro e seus vínculos, preservando os cadastros dos autores e gêneros.
+Use a ação no card, confira o livro e confirme. A exclusão remove somente o vínculo
+da sua biblioteca. Livro do catálogo, autores, gêneros e outras bibliotecas ficam
+preservados. Adicionar novamente não recupera a nota ou personalizações removidas.
 
 A API responde com HTTP **204**, sem corpo de resposta. A interface remove o card após o sucesso.
 
@@ -142,8 +181,13 @@ Selecione **Autores** na barra lateral para listar nomes e IDs, inclusive autore
 
 - **Consultar:** digite parte do nome para buscar automaticamente após uma pausa de 300 ms; Enter antecipa a consulta. Sem botão Buscar, com **Mostrar todos** para limpar o filtro.
 - **Cadastrar:** informe um nome não vazio. Um nome normalizado já existente é rejeitado.
-- **Editar:** altere o nome mantendo o mesmo ID. A mudança aparece em todos os livros vinculados.
+- **Editar:** altere o nome mantendo o mesmo ID. A correção afeta o catálogo e as entradas que herdam o nome; personalizações particulares permanecem.
 - **Excluir:** confira o autor e confirme. Só é permitido quando não possui livros vinculados; caso contrário, a API retorna HTTP 409.
+
+Consultar/cadastrar está disponível a contas autenticadas; editar/excluir aparece
+somente para administração e é validado também na API. Os vínculos considerados
+são com o catálogo: remover um livro da biblioteca não libera automaticamente a
+exclusão de seu autor. Uma personalização privada de nome não altera sugestões.
 
 ## Menu de terminal
 
@@ -167,22 +211,39 @@ python3 -m venv .venv
 
 O menu consome a API em `http://127.0.0.1:8000` por padrão e utiliza o mesmo banco da interface web. Oferece cadastro e consulta de livros, busca por autor, alteração de status, gerenciamento de autores, edição e exclusão de livros.
 
-Separe autores por ponto e vírgula e IDs dos gêneros por vírgula. As opções de gêneros e status são exibidas antes da escolha. Na edição, entradas em branco preservam os dados atuais. Use `0` nas opções indicadas para voltar ou sair. Busca por título e gestão de capas estão disponíveis na web e na API, sem formulário específico no menu.
+Ao iniciar, pede e-mail e senha de uma conta existente. A senha fica oculta e os
+cookies/CSRF são mantidos em memória. A opção 0 encerra a sessão no servidor.
+Permissões continuam sendo verificadas pela API, mesmo quando o menu exibe a ação.
+
+Separe autores por ponto e vírgula e IDs dos gêneros por vírgula. As opções de gêneros e status são exibidas antes da escolha. Na edição, entradas em branco preservam os dados atuais. Use `0` nas opções indicadas para voltar ou sair. Busca por título, capas e avaliações estão disponíveis na web e na API, sem formulário específico no menu.
 
 ## Endpoints da API
 
 | Método | Rota | Operação | Sucesso |
 | --- | --- | --- | --- |
+| POST | `/usuarios` | Criar conta comum (público) | 201 |
+| POST | `/auth/login` | Entrar e criar sessão (público) | 200 |
+| GET | `/auth/me` | Consultar conta/sessão conectada | 200 |
+| POST | `/auth/logout` | Revogar sessão e apagar cookie | 204 |
+| GET | `/health` | Conferir conexão com banco (público) | 200 |
 | GET | `/livros` | Consultar e filtrar livros | 200 |
 | POST | `/livros` | Cadastrar livro | 201 |
 | PATCH | `/livros/{livro_id}` | Editar dados do livro | 200 |
 | PATCH | `/livros/{livro_id}/status` | Alterar status | 200 |
+| PATCH | `/livros/{livro_id}/avaliacao` | Avaliar ou remover nota particular | 200 |
 | DELETE | `/livros/{livro_id}` | Excluir livro | 204 |
 | GET | `/autores` | Listar ou buscar autores | 200 |
 | POST | `/autores` | Cadastrar autor | 201 |
 | PATCH | `/autores/{autor_id}` | Editar autor | 200 |
 | DELETE | `/autores/{autor_id}` | Excluir autor sem livros | 204 |
 | GET | `/generos` | Consultar catálogo fixo | 200 |
+
+Rotas de livros/autores/gêneros exigem sessão válida (401 sem login). Escritas
+exigem CSRF (403 quando inválido); editar/excluir autores exige administração.
+`GET /health` é público e usado pelo Docker, retornando somente o estado da conexão.
+Essa rota de monitoramento não aparece no Swagger; pode ser acessada diretamente.
+Cadastro e autenticação: `POST /usuarios`, `POST /auth/login`, `GET /auth/me` e
+`POST /auth/logout`. A biblioteca de uma conta nova começa vazia.
 
 No Swagger, abra a operação, clique em **Try it out**, preencha os parâmetros e use **Execute** para conferir o código e o corpo da resposta.
 
@@ -250,9 +311,12 @@ Para cadastrar ou editar um autor, use respectivamente `POST /autores` ou `PATCH
 | 200 | Consulta ou alteração bem-sucedida, inclusive consulta vazia. |
 | 201 | Cadastro realizado. |
 | 204 | Exclusão realizada, sem JSON na resposta. |
-| 404 | Registro solicitado para edição ou exclusão não encontrado. |
-| 409 | Duplicidade ou exclusão de autor com livros vinculados. |
+| 401 | Sessão ausente, inválida/expirada ou credenciais incorretas no login. |
+| 403 | Permissão, origem ou proteção CSRF insuficiente. |
+| 404 | Registro ausente da própria biblioteca ou autor inexistente. |
+| 409 | Duplicidade, autor vinculado ou status que não permite atribuir nota. |
 | 422 | Dados inválidos, campos obrigatórios ausentes ou filtros incompatíveis. |
+| 429 | Limite temporário de login/cadastro; aguarde o prazo de Retry-After. |
 
 Status diferentes das cinco opções são rejeitados com orientação sobre os valores permitidos. IDs devem ser positivos; títulos vazios e gêneros inexistentes não são aceitos.
 
@@ -260,15 +324,20 @@ Status diferentes das cinco opções são rejeitados com orientação sobre os v
 
 O PostgreSQL é o banco da execução pelo Compose. A biblioteca local foi transferida do SQLite com IDs e vínculos preservados e comparação integral antes e depois do commit. O SQLite original foi mantido como cópia anterior, sem sincronização automática com PostgreSQL. Consulte o [guia de PostgreSQL local](docs/POSTGRES_LOCAL.md).
 
-- `livros`: título, título normalizado, status e URL opcional da capa.
+- `usuarios`: identificação, e-mail normalizado único, hash Argon2id e papel.
+- `sessoes_usuario`: hash do identificador aleatório, usuário e validade de 24 horas ou 30 dias.
+- `livros`: catálogo com título, título normalizado e URL opcional da capa. Seu status legado não é usado nas operações pessoais.
 - `autores`: nome e nome normalizado, com unicidade do nome normalizado.
 - `generos`: catálogo fixo, sem cadastro livre pelo usuário.
 - `livros_autores` e `livros_generos`: relações muitos-para-muitos, sem repetição do mesmo par de IDs.
+- `biblioteca_usuario`: par usuário/livro único, status, nota, data e personalizações privadas. Excluir esse vínculo não exclui o catálogo.
 - A identidade do livro considera título normalizado e conjunto de autores; status, capa e gêneros não definem duplicidade.
 - Escritas são transacionais: alterações relacionadas são confirmadas juntas ou desfeitas em caso de erro.
 - No PostgreSQL, as operações de escrita da aplicação usam um bloqueio transacional compartilhado antes das validações, impedindo duplicidades em requisições simultâneas. No SQLite, a compatibilidade utiliza `BEGIN IMMEDIATE`. Escritas SQL externas precisam respeitar o mesmo protocolo; a identidade por título e conjunto de autores é uma regra da aplicação.
 
-As decisões detalhadas estão em [REQUISITOS.md](REQUISITOS.md). A inicialização também trata a adição da coluna de capa em bancos da versão anterior. `create_all` e essa alteração aditiva não substituem um sistema geral de migrações versionadas.
+As decisões detalhadas estão em [REQUISITOS.md](REQUISITOS.md). A inicialização
+acrescenta as colunas opcionais de capa e avaliação em instalações anteriores.
+`create_all` e essas alterações aditivas não substituem migrações versionadas.
 
 ### Transferir uma biblioteca SQLite existente
 
@@ -283,6 +352,11 @@ Para uma biblioteca que ainda não foi migrada, configure `BOOK_VAULT_MIGRATION_
 ```
 
 Não repita esse comando no banco já migrado. Os backups ficam fora do Git e da imagem. Preserve cópias também fora do computador; depois da troca, use somente PostgreSQL para novos cadastros. Veja o [procedimento detalhado](docs/POSTGRES_LOCAL.md).
+
+Esse importador é exclusivo do legado de cinco tabelas. Ele não transporta contas,
+sessões, status particulares ou avaliações. Para transferir a instalação atual
+para uma VPS, use backup completo do PostgreSQL e restauração planejada conforme
+o [guia de hospedagem](docs/DEPLOY_VPS.md#backup-do-postgresql).
 
 ## Testes
 
@@ -320,11 +394,18 @@ O arquivo `.env.postgres` é lido pelo Compose, não automaticamente pelo Python
 
 Os testes PostgreSQL criam um banco `book_vault_test_` com sufixo aleatório, executam somente nele e o removem ao concluir; não removem tabelas do banco indicado pela URL. Sem a variável, esses testes são explicitamente ignorados. Os testes SQLite usam memória ou arquivos temporários.
 
-A suíte completa executada localmente passou nos **40 testes**, sem testes ignorados, com PostgreSQL e Node.js disponíveis. Cobre CRUD, filtros, validações, vínculos, concorrência, rollback, inicialização repetida, preservação dos dados e IDs na transferência e rejeição de destino preenchido. Os dados pessoais não são utilizados como massa de testes.
+A última suíte completa passou nos **113 testes**, sem testes ignorados, com
+PostgreSQL e Node.js disponíveis. Além de CRUD, filtros, concorrência, rollback e
+migração, cobre cadastro/login/logout, CSRF, isolamento, avaliações e eventos dos
+formulários. Os dados pessoais não são utilizados como massa de testes. A
+suíte foi reexecutada na etapa de limites; o resultado local não confirma CI remoto.
 
 Se Node.js estiver disponível, a suíte também verifica interações do JavaScript com um DOM simplificado e requisições reais à API temporária. Isso não substitui testes visuais e de interação em um navegador. Node.js não é necessário para executar a aplicação.
 
-Para uma verificação manual, cadastre um livro de teste, localize-o pelos filtros, altere o status, edite os dados e exclua-o. Confira que o autor permanece cadastrado e só pode ser excluído quando não tiver outros livros vinculados.
+Para uma verificação manual, use uma conta de teste separada: cadastre um livro,
+localize-o pelos filtros, altere status, avalie, edite e remova-o da biblioteca.
+Confira que o catálogo permanece. A exclusão global de autor continua bloqueada
+enquanto houver livro vinculado no catálogo, independentemente das bibliotecas.
 
 ## Docker e VPS
 
@@ -367,6 +448,13 @@ O PostgreSQL grava no volume `book-vault-postgres-local_postgres-data`, montado 
 | `POSTGRES_HOST` / `POSTGRES_PORT` | `postgres` / `5432` no serviço da API | Destino interno da conexão; a senha original é tratada por `URL.create`. |
 | `DATABASE_URL` | Opcional | URL explícita com prioridade sobre a configuração por campos. |
 | `BOOK_VAULT_DB_PATH` | `book_vault.db` | Compatibilidade SQLite fora do Compose, quando não há URL nem host PostgreSQL. |
+| `BOOK_VAULT_PUBLIC_ORIGIN` | Origem da requisição no desenvolvimento | Em produção, configurar a origem HTTPS exata, sem barra final. |
+| `BOOK_VAULT_COOKIE_SECURE` | HTTP local sem Secure; HTTPS força Secure | Definir `true` na aplicação em produção. |
+| `BOOK_VAULT_TEST_DATABASE_URL` | Não definido | Servidor de desenvolvimento/CI para bancos descartáveis dos testes. |
+| `BOOK_VAULT_ADMIN_NAME` / `BOOK_VAULT_ADMIN_EMAIL` | Não definidos | Somente preparação local da conta administrativa, sem senha. |
+| `BOOK_VAULT_LOGIN_LIMITE` / `BOOK_VAULT_LOGIN_JANELA_SEGUNDOS` | 10 / 60 | Tentativas de login por IP e janela em segundos. |
+| `BOOK_VAULT_CADASTRO_LIMITE` / `BOOK_VAULT_CADASTRO_JANELA_SEGUNDOS` | 5 / 600 | Tentativas de cadastro por IP e janela em segundos. |
+| `FORWARDED_ALLOW_IPS` | Padrão do Uvicorn | Em produção, somente o IP/rede do proxy confiável; não liberar qualquer origem. |
 
 **Não inicie a biblioteca migrada pelo comando antigo do Uvicorn sem configurar a conexão.** Sem `DATABASE_URL` e sem `POSTGRES_HOST`, o código ainda utiliza SQLite por compatibilidade; os dois bancos não sincronizam. A execução pelo Compose configura PostgreSQL explicitamente.
 
@@ -376,7 +464,7 @@ Por padrão, o acesso fica restrito à máquina hospedeira. Para acessar a VPS p
 ssh -L 8080:127.0.0.1:8000 usuario@IP_DA_VPS
 ```
 
-Com o túnel aberto, acesse `http://127.0.0.1:8080/` e `http://127.0.0.1:8080/docs`. Para domínio e HTTPS, configure o proxy e o controle de acesso conforme o ambiente. A aplicação ainda não possui autenticação: quem tiver acesso à API poderá alterar a biblioteca.
+Com o túnel aberto, acesse `http://127.0.0.1:8080/` e `http://127.0.0.1:8080/docs`. Para domínio e HTTPS, configure o proxy e o controle de acesso conforme o ambiente. A API exige login e isola as bibliotecas. Configure a origem pública e cookies Secure conforme o guia de usuários; validar o IP do proxy para os limites e concluir a configuração de produção antes da publicação.
 
 `docker compose down` preserva o volume. **Não use `docker compose down -v` se quiser manter os dados**, pois remove o volume. Mantenha o nome do projeto Compose ao atualizar para continuar utilizando o mesmo volume.
 
@@ -385,7 +473,9 @@ Consulte [o guia de implantação na VPS](docs/DEPLOY_VPS.md) para configuraçã
 ## Estrutura principal
 
 ```text
-frontend/           Interface web: HTML, CSS, JavaScript e imagem padrão
+frontend/           Interface web: HTML, CSS, JavaScript, acesso e biblioteca
+frontend/autenticacao.js Formulários e estado da sessão
+frontend/avaliacoes.js Estrelas, rascunho e gravação de avaliações
 tests/              Testes automatizados
 docs/DEPLOY_VPS.md   Hospedagem e backup
 docs/POSTGRES_LOCAL.md PostgreSQL, migração e execução integrada
@@ -394,6 +484,14 @@ main.py             Aplicação FastAPI, rotas e entrega do frontend
 models.py           Modelos SQLAlchemy e relacionamentos
 schemas.py          Contratos de entrada, saída e validações
 database.py         Conexões, sessões, preparo das tabelas e transações
+biblioteca.py       Vínculos, consultas e personalizações da conta conectada
+autenticacao.py     Login, cookies, CSRF e permissões
+limites.py          Cotas por IP/rota para login e cadastro
+limpar_sessoes.py   Limpeza transacional de sessões expiradas
+usuarios.py         Cadastro público de contas comuns
+senhas.py           Hash e verificação Argon2id
+preparar_usuarios.py Preparação administrativa controlada
+ativar_usuario.py   Definição oculta da senha da conta preparada
 migracao.py         Backup e transferência de SQLite para PostgreSQL
 cadastro.py         Regras de cadastro de livros
 edicao.py           Regras de edição de livros
@@ -408,33 +506,60 @@ compose.postgres.yaml Configuração do serviço PostgreSQL e volume
 requirements.txt    Dependências Python
 ```
 
-## Escopo e melhorias futuras
+## Avaliações particulares — API e frontend disponíveis
 
-### Próxima funcionalidade aprovada: avaliações
+O backend está implementado em `PATCH /livros/{livro_id}/avaliacao`, com sessão e
+CSRF. Envie `{"avaliacao": 4.5}` para adicionar/alterar ou `{"avaliacao": null}`
+para remover. As consultas pessoais incluem `avaliacao` como número ou null.
+Status Lido/Relendo permitem avaliar; outros status preservam a nota e permitem
+removê-la. Os cards mostram estrelas e nota numérica, ou **Sem avaliação**.
+Use **Avaliar** ou **Editar avaliação** para abrir o modal; fora dos status
+permitidos, **Ver avaliação** permite consultar/remover uma nota existente.
+As regras completas estão em [REQUISITOS.md](REQUISITOS.md).
 
-**Planejada, ainda não implementada.** As regras foram aprovadas e registradas em [REQUISITOS.md](REQUISITOS.md); o endpoint e os componentes abaixo ainda não estão disponíveis.
+Clique na metade esquerda de uma estrela para meia estrela ou na direita para a
+estrela inteira. Pelo teclado, use Tab e as setas nas opções. **Salvar avaliação**
+grava a nota; **Cancelar**, **Agora não**, fechar ou Escape preservam a anterior.
+Após cadastrar como Lido/Relendo ou mudar para um desses status, o modal é oferecido
+opcionalmente, com a nota anterior selecionada quando existir. Dispensar ou falhar
+na avaliação não desfaz o cadastro nem a mudança de status. **Remover avaliação**
+volta para null, inclusive quando o status atual é outro.
 
-- Avaliação opcional de **0,5 a 5,0**, em intervalos de **0,5**. Zero será rejeitado; `null` significará sem avaliação.
-- Permitir adicionar ou editar a nota somente quando o status atual for **Lido** ou **Relendo**, com validação também no backend.
-- Após cadastro como Lido ou Relendo, abrir um modal opcional com cinco estrelas clicáveis e seleção de meias estrelas, também acessível por teclado e com indicação numérica da nota.
-- Após uma mudança de status para Lido ou Relendo, inclusive entre esses dois estados, oferecer o mesmo modal. Manter o mesmo status não caracteriza mudança.
-- Se já existir avaliação, abrir o modal com a nota selecionada. Confirmar altera a nota; fechar ou escolher **Agora não** preserva a anterior. Sem nota anterior, mantém `null`.
-- Cancelar a avaliação ou ocorrer uma falha nela não desfaz o cadastro ou a mudança de status já confirmados.
-- Disponibilizar uma ação no card para adicionar ou editar avaliações de livros já cadastrados, respeitando os status permitidos. Livros existentes começarão sem nota.
-- Preservar e exibir a avaliação se o status mudar para outro estado. Isso não libera adicionar ou editar a nota fora de Lido e Relendo.
-- Permitir **Remover avaliação**, voltando a `null`, sem apagá-la automaticamente por mudança de status.
+## Limitação de tentativas
 
-A implementação será dividida em pequenas etapas:
+Implementada: 10 logins/minuto e 5 cadastros/10 minutos por IP, com 429 e
+Retry-After. Os contadores são em memória para um processo e reiniciam junto da
+aplicação. Contam chamadas válidas/inválidas e não bloqueiam contas no banco.
+Configurar o IP real do proxy e validar na VPS. Veja [os limites](docs/LIMITES.md).
 
-1. Após usuários e isolamento, adicionar o campo opcional `avaliacao` em `biblioteca_usuario`, com decimal exato e restrições de intervalo e passo, preservando os registros existentes.
-2. Criar schemas e a operação planejada `PATCH /livros/{livro_id}/avaliacao`, aceitando uma nota ou `null` para remoção; incluir o campo nas consultas.
-3. Implementar o modal de estrelas e integrar as ações de cadastro, alteração de status e cards.
-4. Testar valores inválidos, status elegíveis, preservação, remoção, livros antigos, cancelamento e falhas entre as operações.
+## Manutenção das sessões
 
-### Outras possibilidades
+- Limpeza de sessões expiradas implementada na inicialização, após login válido e por comando manual. Consulte [o guia de usuários](docs/USUARIOS.md#limpeza-de-sessões-expiradas).
 
-Foi priorizada a evolução para contas com login por e-mail e senha, bibliotecas privadas e catálogo local compartilhado de livros e autores. Cadastros poderão aparecer como sugestões para outras contas, sem expor status ou avaliações pessoais. A Open Library e as avaliações ficam em espera; quando houver integração, manter cadastro manual e confirmação de gêneros, incluindo **Outros**. Login, isolamento entre contas e integração externa **ainda não estão implementados**. Consulte [REQUISITOS.md](REQUISITOS.md) e a [revisão da Open Library](docs/OPEN_LIBRARY.md).
+O login oferece **Manter conectado por 30 dias**, desmarcado por padrão. O
+gerenciador de senhas do navegador pode oferecer salvar e preencher as credenciais;
+essa oferta depende das configurações do navegador. A aplicação não guarda a senha
+no armazenamento JavaScript. **Sair** revoga a sessão em qualquer prazo.
 
-Os modelos iniciais `Usuario` e `BibliotecaUsuario` foram preparados com testes isolados. A biblioteca pessoal terá status e personalizações de título, autores, gêneros e capa sem alterar o catálogo compartilhado. A migração da biblioteca real, ativação da conta, autenticação e proteção das rotas serão feitas nas próximas etapas; veja o [plano de usuários](docs/USUARIOS.md). A avaliação futura pertencerá à entrada pessoal da biblioteca.
+## O que falta antes da publicação
 
-Esta versão atende a uma biblioteca pessoal única. Autenticação, bibliotecas por usuário, histórico de releituras, diferenciação de autores homônimos, ISBN/edições e upload de imagens ficam como possibilidades de evolução, sem implementação nesta atualização.
+- Preparar domínio, proxy HTTPS, origem pública e cookies Secure na VPS.
+- Separar credenciais/permissões do PostgreSQL para produção e configurar
+  backups fora da VPS, com restauração conferida.
+- Enviar as alterações quando autorizado e conferir os checks da PR no GitHub.
+  Os testes locais não comprovam hospedagem ou implantação automática.
+
+As configurações atuais foram verificadas localmente. Este repositório não inclui
+um endereço público implantado nesta revisão. Veja [o guia da VPS](docs/DEPLOY_VPS.md).
+
+## Evoluções planejadas
+
+- Pesquisa e seleção explícitas no catálogo local compartilhado. Reutilizar um
+  registro no cadastro manual já funciona, mas a tela de busca no catálogo é futura.
+- Integração sob demanda com Open Library, sem importar dumps; a
+  [revisão e o plano](docs/OPEN_LIBRARY.md) precisam ser retomados antes de integrar.
+- Confirmação de e-mail, recuperação de senha, ISBN/edições, autores homônimos,
+  histórico de releituras e upload de capas.
+
+As regras atuais estão em [REQUISITOS.md](REQUISITOS.md). O histórico técnico de
+contas, isolamento e avaliações está no [guia de usuários](docs/USUARIOS.md).

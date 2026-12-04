@@ -2,6 +2,13 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
+// Simula o envio automático do cookie do navegador, sem desativar a autenticação.
+const fetchOriginal = global.fetch;
+global.fetch = (url, opcoes = {}) => fetchOriginal(url, {
+  ...opcoes,
+  headers: { ...opcoes.headers, Cookie: process.env.BOOK_VAULT_TEST_COOKIE,
+    "X-CSRF-Token": process.env.BOOK_VAULT_TEST_CSRF },
+});
 
 class Elemento {
   constructor() {
@@ -51,11 +58,12 @@ const contexto = vm.createContext({
   setTimeout,
   clearTimeout,
   fetch: async (caminho, opcoes = {}) => {
-    pedidos.push({ caminho, metodo: opcoes.method || "GET" });
+    // Este conjunto conta operações da biblioteca; sessões têm testes próprios.
+    if (!caminho.startsWith("/auth/")) pedidos.push({ caminho, metodo: opcoes.method || "GET" });
     return fetch(new URL(caminho, process.argv[2]), opcoes);
   },
 });
-const javascript = fs.readFileSync("frontend/app.js", "utf8");
+const javascript = ["autenticacao.js", "avaliacoes.js", "app.js"].map(nome => fs.readFileSync(`frontend/${nome}`, "utf8")).join("\n");
 const html = fs.readFileSync("frontend/index.html", "utf8");
 for (const [, id] of javascript.matchAll(/querySelector\("#([^"$]+)"\)/g)) {
   assert.ok(html.includes(`id="${id}"`), `Elemento ausente no HTML: ${id}`);
@@ -407,8 +415,15 @@ async function executar() {
   await elemento("#limpar-busca-autores").emitir("click");
   assert.equal(elemento("#lista-autores").children.length, 4);
 
-  const linhaObsoleta = elemento("#lista-autores").children[0];
-  const idObsoleto = linhaObsoleta.children[0].textContent;
+  // Excluir livro agora preserva o catálogo. Criar um autor realmente sem vínculos
+  // para testar uma linha que fica obsoleta após exclusão em outro cliente.
+  const obsoleto = await (await fetch(new URL("/autores", process.argv[2]), {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ nome: "Autor obsoleto sem vínculo" }),
+  })).json();
+  await elemento("#atualizar-autores").emitir("click");
+  const idObsoleto = String(obsoleto.id);
+  const linhaObsoleta = elemento("#lista-autores").children.find(linha => linha.children[0].textContent === idObsoleto);
   await linhaObsoleta.children[2].children[1].emitir("click");
   await fetch(new URL(`/autores/${idObsoleto}`, process.argv[2]), { method: "DELETE" });
   await elemento("#form-excluir-autor").emitir("submit");
@@ -416,7 +431,7 @@ async function executar() {
   assert.match(elemento("#erro-excluir-autor").textContent, /não encontrado/);
   await elemento("#cancelar-excluir-autor").emitir("click");
   await elemento("#atualizar-autores").emitir("click");
-  assert.equal(elemento("#lista-autores").children.length, 3);
+  assert.equal(elemento("#lista-autores").children.length, 4);
   await fetch(new URL("/autores", process.argv[2]), {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ nome: "Autor sem livros na busca" }),

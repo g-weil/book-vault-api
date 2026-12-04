@@ -4,6 +4,10 @@ O Compose executa dois serviços: `book-vault` (FastAPI e frontend) e `postgres`
 (PostgreSQL 18). A aplicação usa usuário sem root e Uvicorn sem reload. O banco
 armazena seus arquivos em volume persistente montado em `/var/lib/postgresql`.
 
+Revisão: 02/12/2026. Este é um guia de preparação: não confirma implantação em uma
+VPS. A aplicação foi validada localmente, inclusive limitação de tentativas.
+Permissões do banco, domínio/HTTPS e IP real do proxy ainda precisam ser configurados.
+
 ## Preparar
 
 Instale Docker Engine e Docker Compose pela [documentação oficial](https://docs.docker.com/engine/install/).
@@ -15,6 +19,12 @@ Em instalação nova, copie `.env.postgres.example` para `.env.postgres` e escol
 credenciais exclusivas da VPS. Não sobrescreva um arquivo de configuração existente.
 O modelo usa um administrador PostgreSQL para desenvolvimento; para produção,
 planeje um usuário da aplicação com permissões limitadas.
+
+Hoje a configuração fornece as mesmas credenciais PostgreSQL à aplicação e ao
+serviço do banco. A separação de usuário/permissões em produção exige preparação
+no PostgreSQL e configuração correspondente do Compose; não basta trocar o valor
+de POSTGRES_USER em um volume inicializado. Não confundir essa credencial técnica
+com as contas e senhas dos usuários do Book Vault.
 
 O Compose lê o arquivo local para os dois serviços. A aplicação recebe
 `POSTGRES_HOST=postgres` e `POSTGRES_PORT=5432`, construindo a URL com a senha
@@ -31,7 +41,7 @@ docker compose logs --tail=100 book-vault
 ```
 
 `config --quiet` valida sem imprimir as credenciais. A API aguarda o banco ficar
-healthy antes de iniciar. O healthcheck da aplicação consulta `/generos`.
+healthy antes de iniciar. O healthcheck da aplicação consulta `/health`, sem login.
 O estado unhealthy sozinho não reinicia o serviço; a política de reinício atua
 quando o processo encerra.
 
@@ -54,7 +64,7 @@ Os contêineres comunicam-se internamente por `postgres:5432`.
 Na própria VPS, confira:
 
 ```bash
-curl -f http://127.0.0.1:8000/generos
+curl -f http://127.0.0.1:8000/health
 ```
 
 Para acesso privado, no seu computador:
@@ -65,8 +75,21 @@ ssh -L 8080:127.0.0.1:8000 usuario@IP_DA_VPS
 
 Com o túnel aberto, use `http://127.0.0.1:8080/` e `http://127.0.0.1:8080/docs`.
 Frontend e API usam a mesma origem; não é necessário outro servidor web ou CORS.
-Para domínio público, configure proxy com HTTPS e controle de acesso. A aplicação
-não possui autenticação; quem alcançar seus endpoints poderá alterar a biblioteca.
+Para domínio público, configure proxy com HTTPS. A API já exige sessão e isola as
+bibliotecas. Defina `BOOK_VAULT_PUBLIC_ORIGIN=https://seu-dominio` e
+`BOOK_VAULT_COOKIE_SECURE=true` no ambiente da aplicação. Consulte `docs/USUARIOS.md`.
+O formulário de login e os limites de tentativas já estão integrados. Configurar
+`FORWARDED_ALLOW_IPS` somente para o IP/rede do proxy confiável e conferir o IP
+real dos visitantes; não usar `*` indiscriminadamente. Sem isso, o proxy pode
+compartilhar uma única cota entre todos. Leia [limites e escopo](LIMITES.md) antes
+de publicar ou aumentar workers; o limitador atual é em memória por processo.
+
+Essas duas variáveis podem ser acrescentadas ao `.env.postgres` local usado por
+`env_file`; o backend as lê do ambiente. Usar a origem exata, sem barra final.
+Após mudar variáveis, recriar o serviço com `docker compose up -d --build --wait`;
+somente reiniciar o processo não relê a configuração do Compose. Preservar o volume.
+Configure a [primeira conta administrativa](USUARIOS.md#preparar-a-primeira-conta-administrativa-em-uma-instalação-nova)
+antes de liberar cadastros públicos; não há promoção automática pelo cadastro.
 Um proxy no host acessa `127.0.0.1:8000`; se estiver na mesma rede Compose, acessa
 `book-vault:8000`.
 
@@ -107,6 +130,34 @@ Use nomes diferentes para preservar backups anteriores. Guarde cópias fora da V
 e teste a restauração em banco separado. Não versione `.dump`, `.db` ou credenciais.
 O volume não substitui backups. Não restaure sobre dados existentes sem planejar e
 aprovar essa operação.
+
+Esse backup completo é o formato para transportar a instalação atual: inclui
+contas, hashes, sessões, catálogo, vínculos e notas. Trate-o como dado privado.
+O importador `migracao.py` cobre somente o legado SQLite e não serve para essa
+transferência. Os comandos acima usam o `sh` do contêiner e `docker compose cp`,
+evitando redirecionar um arquivo binário no PowerShell.
+
+Se os usuários técnicos PostgreSQL tiverem nomes diferentes na origem e no destino,
+planejar ownership/permissões e as opções de restauração adequadas, como
+`--no-owner`/`--no-privileges`; ensaiar antes de aplicar em produção. As contas
+de leitores dentro da tabela `usuarios` não são os usuários técnicos do PostgreSQL.
+
+### Ensaio de restauração em banco separado
+
+Após gerar o dump, o exemplo abaixo cria um banco de verificação novo no mesmo
+servidor PostgreSQL e restaura somente nele. Se o nome já existir, parar e escolher
+outro nome; não apagar o banco existente para repetir o comando.
+
+```bash
+docker compose exec -T postgres sh -c 'createdb -U "$POSTGRES_USER" book_vault_restore_verify'
+docker compose exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d book_vault_restore_verify --exit-on-error /tmp/book-vault.dump'
+docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d book_vault_restore_verify -c "SELECT count(*) FROM usuarios; SELECT count(*) FROM biblioteca_usuario;"'
+```
+
+Comparar estrutura, registros, vínculos e notas com a origem; contar linhas sozinho
+não comprova igualdade integral. Não apontar a aplicação para o banco de verificação.
+Uma restauração no ambiente de destino deve planejar também as sessões, as
+permissões e a janela de parada. Estes comandos não restauram sobre o banco principal.
 
 O Docker precisa iniciar após reiniciar o computador/servidor. A política
 `unless-stopped` permite retomar contêineres que estavam executando, mas não liga

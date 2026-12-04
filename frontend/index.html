@@ -6,29 +6,61 @@
   <meta name="color-scheme" content="dark">
   <title>Minha biblioteca · Book Vault</title>
   <link rel="icon" href="/static/livro.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/styles.css?v=9">
-  <script src="/static/app.js?v=11" defer></script>
+  <link rel="stylesheet" href="/static/styles.css?v=12">
+  <script src="/static/autenticacao.js?v=2" defer></script>
+  <script src="/static/avaliacoes.js?v=1" defer></script>
+  <script src="/static/app.js?v=14" defer></script>
 </head>
 <body>
   <aside class="sidebar">
     <a class="brand" href="/" aria-label="Book Vault, início"><img src="/static/livro.svg" alt="" width="34" height="34"><span>book<span class="brand-light">vault</span><small>SUA BIBLIOTECA PARTICULAR</small></span></a>
     <p class="nav-label">MEU ESPAÇO</p>
     <nav class="main-nav" aria-label="Principal">
-      <button id="nav-biblioteca" type="button" class="nav-item nav-active" aria-current="page" aria-controls="area-biblioteca"><span aria-hidden="true">▤</span> Biblioteca</button>
-      <button id="nav-autores" type="button" class="nav-item" aria-controls="area-autores"><span aria-hidden="true">✎</span> Autores</button>
+      <button id="nav-biblioteca" type="button" class="nav-item nav-active" aria-current="page" aria-controls="area-biblioteca" disabled><span aria-hidden="true">▤</span> Biblioteca</button>
+      <button id="nav-autores" type="button" class="nav-item" aria-controls="area-autores" disabled><span aria-hidden="true">✎</span> Autores</button>
     </nav>
     <div class="sidebar-note"><span class="note-line"></span><p>Um lugar para guardar<br>suas próximas histórias.</p><small>LIVRO POR LIVRO.</small></div>
     <div class="sidebar-footer"><span class="online-dot"></span> Biblioteca pessoal <span>01</span></div>
   </aside>
 
   <main>
-    <header class="topbar"><span>MEU ACERVO <span class="separator">/</span> <span id="secao-atual" class="topbar-current">Biblioteca</span></span><span class="edition">BOOK VAULT · VOL. 01</span></header>
+    <header class="topbar"><span>MEU ACERVO <span class="separator">/</span> <span id="secao-atual" class="topbar-current">Biblioteca</span></span><div id="conta-conectada" class="account-bar" hidden><span id="nome-conta"></span><button id="sair-conta" type="button" class="button-secondary">Sair</button></div></header>
+    <p id="erro-conta" class="form-error" role="alert"></p>
     <section class="intro" aria-labelledby="titulo-pagina">
       <h1 id="titulo-pagina" class="intro-quote">Quem disse que não existe viagem no tempo? Ler é a passagem para o passado, o mergulho no presente e a antecipação do futuro.</h1>
     </section>
 
+    <section id="area-acesso" class="access-panel" aria-labelledby="titulo-acesso">
+      <p class="eyebrow">SUA BIBLIOTECA PARTICULAR</p>
+      <h2 id="titulo-acesso">Entre para continuar sua história.</h2>
+      <p class="field-help">Guarde seus livros, acompanhe suas leituras e organize sua própria estante.</p>
+      <div class="access-options" aria-label="Acesso à conta"><button id="escolher-login" type="button" class="button-secondary" aria-pressed="true">Entrar</button><button id="escolher-cadastro" type="button" class="button-secondary" aria-pressed="false">Criar conta</button></div>
+      <p id="mensagem-acesso" class="access-message" role="status" aria-live="polite">Verificando sua sessão…</p>
+      <button id="tentar-sessao" type="button" class="button-secondary" hidden>Tentar novamente</button>
+      <form id="form-login" autocomplete="on">
+        <fieldset id="campos-login" class="form-fields" disabled>
+          <label for="login-email">E-mail</label><input id="login-email" name="email" type="email" required maxlength="320" autocomplete="username">
+          <label for="login-senha">Senha</label><input id="login-senha" name="senha" type="password" required maxlength="128" autocomplete="current-password">
+          <label class="remember-login" for="login-manter-conectado"><input id="login-manter-conectado" name="manter_conectado" type="checkbox"> Manter conectado por 30 dias</label>
+          <p class="field-help">Desmarcado: sessão de 24 horas. Em um dispositivo compartilhado, use Sair ao terminar. Seu navegador pode oferecer salvar e preencher o e-mail e a senha.</p>
+          <button id="enviar-login" type="submit" class="button-primary access-submit">Entrar na minha biblioteca</button>
+        </fieldset>
+      </form>
+      <form id="form-conta" hidden>
+        <fieldset id="campos-conta" class="form-fields">
+          <label for="conta-nome">Nome</label><input id="conta-nome" name="nome" type="text" required maxlength="120" autocomplete="name">
+          <label for="conta-email">E-mail</label><input id="conta-email" name="email" type="email" required maxlength="320" autocomplete="username">
+          <label for="conta-senha">Senha</label><input id="conta-senha" name="senha" type="password" required minlength="7" maxlength="128" autocomplete="new-password" aria-describedby="ajuda-senha">
+          <p id="ajuda-senha" class="field-help">Use de 7 a 128 caracteres. Pode ser uma frase.</p>
+          <label for="conta-confirmacao">Repita a senha</label><input id="conta-confirmacao" name="confirmacao" type="password" required minlength="7" maxlength="128" autocomplete="new-password">
+          <button id="enviar-conta" type="submit" class="button-primary access-submit">Criar minha conta</button>
+        </fieldset>
+      </form>
+    </section>
+
+    <div id="conteudo-privado" hidden>
     <section id="area-biblioteca" aria-labelledby="titulo-acervo">
-      <div class="collection-heading"><div><h2 id="titulo-acervo">Sua estante <span id="quantidade" class="count">—</span></h2><p>Seu próximo capítulo começa aqui.</p></div><div class="collection-actions"><button id="atualizar" class="button-secondary" type="button"><span aria-hidden="true">↻</span> Atualizar</button><button id="novo-livro" class="button-primary" type="button">+ Cadastrar livro</button></div></div>
+      <div class="collection-heading"><div><h2 id="titulo-acervo" tabindex="-1">Sua estante <span id="quantidade" class="count">—</span></h2><p>Seu próximo capítulo começa aqui.</p></div><div class="collection-actions"><button id="atualizar" class="button-secondary" type="button"><span aria-hidden="true">↻</span> Atualizar</button><button id="novo-livro" class="button-primary" type="button">+ Cadastrar livro</button></div></div>
       <p id="notificacao" class="notification" role="status" aria-live="polite" hidden></p>
       <form id="busca-livros-titulo" class="author-search library-title-search" role="search" aria-label="Buscar livros por título">
         <div class="author-search-field"><label for="livros-titulo">Buscar livros por título</label><input id="livros-titulo" type="search" autocomplete="off" enterkeyhint="search" placeholder="Digite parte do título para encontrar os volumes" aria-describedby="mensagem-busca-titulo" aria-controls="sugestoes-titulos"></div>
@@ -57,8 +89,9 @@
       </form>
       <p id="ajuda-busca-autores" class="field-help">Digite parte do nome para buscar automaticamente ou deixe em branco para listar todos. Enter antecipa a busca. Autores sem livros vinculados também aparecem aqui.</p>
       <p id="mensagem-autores" class="feedback" role="status" aria-live="polite"></p>
-      <div class="author-table-wrap"><table id="tabela-autores" class="author-table" hidden><caption class="sr-only">Autores encontrados</caption><thead><tr><th scope="col">ID</th><th scope="col">Nome do autor</th><th scope="col">Ações</th></tr></thead><tbody id="lista-autores" aria-busy="false"></tbody></table></div>
+      <div class="author-table-wrap"><table id="tabela-autores" class="author-table" hidden><caption class="sr-only">Autores encontrados</caption><thead><tr><th scope="col">ID</th><th scope="col">Nome do autor</th><th id="coluna-acoes-autores" scope="col">Ações</th></tr></thead><tbody id="lista-autores" aria-busy="false"></tbody></table></div>
     </section>
+    </div>
     <footer class="page-footer"><span>Feito para quem ama se perder em um livro.</span><span>BOOK VAULT</span></footer>
   </main>
 
@@ -71,16 +104,34 @@
       </div>
       <div class="book-details">
         <h3></h3><p class="book-authors"></p><div class="genres"></div>
+        <div class="rating-display" role="img"><span class="rating-stars" aria-hidden="true"></span><span class="rating-value"></span></div>
         <div class="book-actions">
           <button type="button" class="edit-button">Editar livro <span aria-hidden="true">↗</span></button>
           <button type="button" class="status-button">Atualizar status</button>
           <button type="button" class="cover-button">Editar capa</button>
+          <button type="button" class="rating-button">Avaliar</button>
           <button type="button" class="delete-button">Excluir livro</button>
         </div>
       </div>
     </article>
   </template>
 
+  <dialog id="modal-avaliacao" aria-labelledby="titulo-avaliacao" aria-describedby="ajuda-avaliacao">
+    <form id="form-avaliacao">
+      <div class="modal-heading"><p class="eyebrow">SUA IMPRESSÃO DA HISTÓRIA</p><button id="fechar-avaliacao" type="button" aria-label="Fechar avaliação">×</button></div>
+      <h2 id="titulo-avaliacao">Quantas estrelas?</h2>
+      <p id="livro-avaliacao" class="modal-book"></p>
+      <p id="ajuda-avaliacao" class="field-help"></p>
+      <fieldset id="campos-avaliacao" class="form-fields rating-fieldset">
+        <legend class="sr-only">Escolha de 0,5 a 5 estrelas</legend>
+        <div class="rating-picker"><div id="estrelas-avaliacao" class="rating-stars" aria-hidden="true"></div><div id="opcoes-avaliacao" class="rating-options"></div></div>
+      </fieldset>
+      <p id="nota-avaliacao" class="rating-readout" role="status" aria-live="polite">Escolha uma nota.</p>
+      <p class="field-help">Clique na metade esquerda de uma estrela para meia estrela ou na direita para a estrela inteira. Pelo teclado, use Tab e as setas.</p>
+      <p id="erro-avaliacao" class="form-error" role="alert"></p>
+      <div class="modal-actions rating-modal-actions"><button id="remover-avaliacao" type="button" class="button-secondary" hidden>Remover avaliação</button><button id="cancelar-avaliacao" type="button" class="button-secondary">Agora não</button><button id="salvar-avaliacao" type="submit" class="button-primary" disabled>Salvar avaliação</button></div>
+    </form>
+  </dialog>
   <dialog id="modal-capa" aria-labelledby="titulo-modal"><form id="form-capa"><div class="modal-heading"><p class="eyebrow">NA SUA ESTANTE</p><button id="fechar-modal" type="button" aria-label="Fechar">×</button></div><h2 id="titulo-modal">Uma capa para esta história.</h2><p id="livro-modal" class="modal-book"></p><label for="capa-url">Link da imagem <span>(opcional)</span></label><input id="capa-url" name="capa_url" type="url" placeholder="https://site.com/capa.jpg" maxlength="2048"><p class="field-help">Cole o endereço direto de uma imagem. Deixe vazio para usar a capa padrão. O arquivo continua no site de origem.</p><p id="erro-capa" class="form-error" role="alert"></p><div class="modal-actions"><button id="cancelar-modal" type="button" class="button-secondary">Cancelar</button><button id="salvar-capa" class="button-primary" type="submit">Salvar capa</button></div></form></dialog>
   <dialog id="modal-cadastro" class="modal-cadastro" aria-labelledby="titulo-cadastro">
     <form id="form-cadastro">

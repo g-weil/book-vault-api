@@ -32,7 +32,7 @@ def ler_registros(backup: Path) -> dict[str, list[dict]]:
         registros = {}
         # Não descartar silenciosamente contas ou bibliotecas de um SQLite novo.
         existentes = {row[0] for row in source.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-        for nome in ("usuarios", "biblioteca_usuario"):
+        for nome in ("usuarios", "biblioteca_usuario", "sessoes_usuario"):
             if nome in existentes and source.execute(f'SELECT 1 FROM "{nome}" LIMIT 1').fetchone():
                 raise ValueError("Este importador legado não transfere contas ou bibliotecas multiusuário.")
         for table in TABELAS_LEGADO:

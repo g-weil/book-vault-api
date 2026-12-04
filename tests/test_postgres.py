@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import patch
 from uuid import uuid4
 
-from sqlalchemy import inspect, text
+from sqlalchemy import inspect, select, text
 from sqlalchemy.orm import Session, sessionmaker
 
 import database
@@ -21,6 +21,9 @@ from cliente_api import ErroAPI
 from models import Autor, BibliotecaUsuario, PapelUsuario, Usuario
 from models import Genero, Livro, StatusLeitura
 import migracao
+from ativar_usuario import ativar_administrador
+from preparar_usuarios import preparar_proprietario
+from senhas import verificar_senha
 
 
 @unittest.skipUnless(
@@ -28,6 +31,48 @@ import migracao
     "Defina BOOK_VAULT_TEST_DATABASE_URL para testar PostgreSQL em banco descartável.",
 )
 class TestPostgreSQL(test_menu.TestMenu):
+    def test_comando_manual_limpa_expiradas_no_banco_temporario(self):
+        import json
+        import subprocess
+        import sys
+        from datetime import datetime, timedelta, timezone
+        from models import SessaoUsuario
+        self.api.requisitar("GET", "/generos")
+        conta_antes = self.api.requisitar("GET", "/auth/me")
+        with Session(self.engine) as session, session.begin():
+            dono = session.scalar(select(Usuario))
+            session.add(SessaoUsuario(usuario_id=dono.id, token_hash="a" * 64,
+                                     expira_em=datetime.now(timezone.utc)-timedelta(days=1)))
+        ambiente = os.environ.copy()
+        ambiente["DATABASE_URL"] = self.engine.url.render_as_string(hide_password=False)
+        for esperado in (1, 0):
+            resultado = subprocess.run([sys.executable, "limpar_sessoes.py"], env=ambiente,
+                                       capture_output=True, text=True, timeout=15)
+            self.assertEqual(resultado.returncode, 0, "O comando de limpeza falhou no banco descartável.")
+            self.assertEqual(json.loads(resultado.stdout), {"sessoes_expiradas_removidas": esperado})
+        self.assertEqual(self.api.requisitar("GET", "/auth/me"), conta_antes)
+
+    def test_cadastros_concorrentes_mesmo_email_nao_duplicam(self):
+        corpo = {"nome": "Pessoa", "email": "mesma@example.com", "senha": "teste77"}
+        self.assertEqual(self.simultaneos([("POST", "/usuarios", corpo), ("POST", "/usuarios", corpo)]), [201, 409])
+        with Session(self.engine) as session:
+            self.assertEqual(len(session.scalars(select(Usuario)).all()), 1)
+
+    def test_ativacao_administrativa_preserva_livros_no_postgres(self):
+        # Legado anterior às contas: inserir somente no banco descartável.
+        with Session(self.engine) as session, session.begin():
+            session.add(Livro(id=41, titulo="Legado", titulo_normalizado="legado", status=StatusLeitura.LIDO))
+        livro = {"id": 41}
+        preparar_proprietario(self.engine, "Admin de teste", "admin@example.com")
+        ativar_administrador(self.engine, "admin@example.com", "Frase exclusiva do teste PostgreSQL!")
+        with Session(self.engine) as session:
+            usuario = session.scalar(select(Usuario))
+            self.assertTrue(usuario.ativo)
+            self.assertTrue(verificar_senha("Frase exclusiva do teste PostgreSQL!", usuario.senha_hash))
+            self.assertEqual(session.scalar(select(BibliotecaUsuario)).livro_id, livro["id"])
+        self.api.requisitar("POST", "/auth/login", {"email": "admin@example.com", "senha": "Frase exclusiva do teste PostgreSQL!"})
+        self.assertEqual(self.api.requisitar("GET", "/livros")["livros"][0]["id"], livro["id"])
+
     @classmethod
     def criar_banco_teste(cls):
         # A URL permite criar um novo banco; não apagamos tabelas do banco informado.
@@ -64,11 +109,13 @@ class TestPostgreSQL(test_menu.TestMenu):
         ):
             for _ in range(2):
                 asyncio.run(iniciar())
-        self.assertEqual(len(inspect(self.engine).get_table_names()), 7)
+        self.assertEqual(len(inspect(self.engine).get_table_names()), 8)
         self.assertEqual(len(self.api.requisitar("GET", "/generos")), 19)
         self.assertEqual(self.api.requisitar("GET", "/livros")["livros"][0]["id"], livro["id"])
 
     def simultaneos(self, pedidos):
+        if any(caminho.startswith(("/livros", "/autores")) for _, caminho, _ in pedidos):
+            self.api.requisitar("GET", "/generos")
         barreira = threading.Barrier(len(pedidos))
 
         def enviar(pedido):
@@ -105,7 +152,8 @@ class TestPostgreSQL(test_menu.TestMenu):
         self.assertEqual(self.simultaneos(pedidos), [200, 409])
         livros = self.api.requisitar("GET", "/livros")["livros"]
         self.assertEqual(sum(livro["titulo"] == "Mesmo destino" for livro in livros), 1)
-        self.assertEqual(len(self.api.requisitar("GET", "/autores")), 2)
+        # Autor particular não é publicado no catálogo.
+        self.assertEqual(len(self.api.requisitar("GET", "/autores")), 1)
 
     def test_rollback_libera_bloqueio_e_nao_grava_autor(self):
         with Session(self.engine) as session:
@@ -126,6 +174,7 @@ class TestPostgreSQL(test_menu.TestMenu):
             segundo = Usuario(nome="Pessoa B", email="b@example.com", email_normalizado="b@example.com")
             session.add_all([primeiro, segundo])
             session.flush()
+            ids_pessoais = [primeiro.id, segundo.id]
             self.assertEqual(primeiro.papel, PapelUsuario.USUARIO)
             self.assertFalse(primeiro.ativo)
             session.add_all([
@@ -134,13 +183,13 @@ class TestPostgreSQL(test_menu.TestMenu):
                 BibliotecaUsuario(usuario_id=segundo.id, livro_id=livro["id"], status=StatusLeitura.LENDO),
             ])
         with Session(self.engine) as session, session.begin():
-            entradas = session.query(BibliotecaUsuario).order_by(BibliotecaUsuario.usuario_id).all()
+            entradas = session.query(BibliotecaUsuario).filter(BibliotecaUsuario.usuario_id.in_(ids_pessoais)).order_by(BibliotecaUsuario.usuario_id).all()
             self.assertEqual(entradas[0].personalizacoes["titulo"], "Título particular")
             self.assertEqual(entradas[1].personalizacoes, {})
             session.delete(entradas[0])
         self.assertEqual(len(self.api.requisitar("GET", "/livros")["livros"]), 1)
         with self.engine.connect() as connection:
-            self.assertEqual(connection.scalar(text("SELECT count(*) FROM biblioteca_usuario")), 1)
+            self.assertEqual(connection.scalar(text("SELECT count(*) FROM biblioteca_usuario")), 2)
 
     def criar_origem_sqlite(self, caminho):
         origem = database.criar_engine(f"sqlite:///{caminho.as_posix()}")

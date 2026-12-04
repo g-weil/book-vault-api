@@ -80,15 +80,23 @@ def transacao_escrita(session: Session) -> Iterator[None]:
         yield
 
 
-def preparar_banco() -> None:
+def preparar_banco(conexao_engine=None) -> None:
+    from models import AVALIACAO_CHECK
     # create_all não altera tabelas existentes. Esta mudança apenas acrescenta
     # uma coluna opcional; livros antigos continuam salvos com capa_url = NULL.
-    with engine.begin() as connection:
+    engine_alvo = engine if conexao_engine is None else conexao_engine
+    with engine_alvo.begin() as connection:
         bloquear_escrita(connection)
         Base.metadata.create_all(bind=connection)
         colunas = {coluna["name"] for coluna in inspect(connection).get_columns("livros")}
         if "capa_url" not in colunas:
             connection.exec_driver_sql("ALTER TABLE livros ADD COLUMN capa_url VARCHAR")
+        pessoais = {coluna["name"] for coluna in inspect(connection).get_columns("biblioteca_usuario")}
+        if "avaliacao" not in pessoais:
+            connection.exec_driver_sql(
+                "ALTER TABLE biblioteca_usuario ADD COLUMN avaliacao NUMERIC "
+                f"CONSTRAINT avaliacao_permitida CHECK ({AVALIACAO_CHECK})"
+            )
 
 
 def obter_sessao() -> Iterator[Session]:
