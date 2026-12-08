@@ -543,6 +543,10 @@ no armazenamento JavaScript. **Sair** revoga a sessão em qualquer prazo.
 
 ## O que falta antes da publicação
 
+Preparação em 08/12/2026: [roteiro de produção](docs/PRODUCAO.md), Compose
+independente, credenciais separadas e banco sem porta publicada. Ainda não
+implantado na VPS; não combinar com o Compose local.
+
 - Preparar domínio, proxy HTTPS, origem pública e cookies Secure na VPS.
 - Separar credenciais/permissões do PostgreSQL para produção e configurar
   backups fora da VPS, com restauração conferida.

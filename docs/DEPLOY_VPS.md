@@ -1,5 +1,9 @@
 ﻿# Executar o Book Vault na VPS com Docker
 
+**08/12/2026:** para a nova VPS, seguir [o roteiro de produção](PRODUCAO.md)
+com `compose.producao.yaml` isoladamente. Os comandos sem `-f` abaixo descrevem
+a configuração local/anterior. Os novos arquivos ainda não foram implantados.
+
 O Compose executa dois serviços: `book-vault` (FastAPI e frontend) e `postgres`
 (PostgreSQL 18). A aplicação usa usuário sem root e Uvicorn sem reload. O banco
 armazena seus arquivos em volume persistente montado em `/var/lib/postgresql`.
