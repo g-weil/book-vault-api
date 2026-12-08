@@ -1,0 +1,53 @@
+# Usar isoladamente: docker compose -f compose.producao.yaml ...
+# Não combinar com compose.yaml: produção não publica a porta do PostgreSQL.
+name: book-vault-producao
+
+services:
+  postgres:
+    image: postgres:18
+    restart: unless-stopped
+    env_file:
+      - path: .env.producao.postgres
+        format: raw
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  book-vault:
+    build: .
+    restart: unless-stopped
+    init: true
+    env_file:
+      - path: .env.producao.app
+        format: raw
+    environment:
+      DATABASE_URL: ""
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: book_vault
+      POSTGRES_USER: bookvault_app
+      BOOK_VAULT_PUBLIC_ORIGIN: https://bookvault.gabrielweil.cloud
+      BOOK_VAULT_COOKIE_SECURE: "true"
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  postgres-data:

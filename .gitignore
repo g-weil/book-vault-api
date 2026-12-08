@@ -9,5 +9,7 @@ __pycache__/
 .env.*
 !.env.example
 !.env.postgres.example
+!.env.producao.postgres.example
+!.env.producao.app.example
 backups/
 *.dump

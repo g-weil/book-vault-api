@@ -232,6 +232,11 @@ está implementado. Alterar status preserva os demais campos e a avaliação.
 
 ## Próximas etapas e limitações conhecidas
 
+- Preparação em 08/12/2026: `compose.producao.yaml` independente, credenciais
+  separadas e PostgreSQL sem publicação de porta. A aplicação será dona dos
+  objetos do próprio schema para manter a inicialização atual; não é limitada
+  somente a DML. Roteiro em `docs/PRODUCAO.md`, ainda sem implantação na VPS.
+
 - Antes da publicação: validar limites/IP do proxy na VPS,
   configurar domínio/HTTPS/origem/cookies, permissões mínimas
   do PostgreSQL e backup externo com restauração validada. Ainda não implementados
