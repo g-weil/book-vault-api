@@ -1,10 +1,8 @@
 ﻿# Book Vault API
 
-<img width="1916" height="919" alt="image" src="https://github.com/user-attachments/assets/148583d6-ad07-43dd-b9b3-e650374ee206" />
-
 Aplicação web para organizar sua biblioteca pessoal, acompanhar leituras e avaliar livros.
 
-![Biblioteca do Book Vault com livros em cards](docs/images/book-vault.png)
+<img width="1916" height="919" alt="Biblioteca do Book Vault com livros em cards" src="https://github.com/user-attachments/assets/148583d6-ad07-43dd-b9b3-e650374ee206" />
 
 **[Acessar aplicação](https://bookvault.gabrielweil.cloud/)** · **[Documentação da API](https://bookvault.gabrielweil.cloud/docs)**
 
