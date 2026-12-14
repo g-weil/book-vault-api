@@ -1,41 +1,60 @@
 ﻿# Book Vault API
 
-Biblioteca pessoal para organizar livros, autores, gêneros e o andamento das leituras. Projeto de estudo e portfólio com API REST, interface web e menu de terminal.
+<img width="1916" height="919" alt="image" src="https://github.com/user-attachments/assets/148583d6-ad07-43dd-b9b3-e650374ee206" />
 
-**[Acessar o Book Vault](https://bookvault.gabrielweil.cloud/)** — aplicação publicada
-em VPS Ubuntu com Caddy e HTTPS. Crie uma conta para usar sua biblioteca particular.
+Aplicação web para organizar sua biblioteca pessoal, acompanhar leituras e avaliar livros.
 
-## Funcionalidades e tecnologias
+![Biblioteca do Book Vault com livros em cards](docs/images/book-vault.png)
 
-- Cadastro, consulta, edição e exclusão de livros e autores.
-- Contas com login por e-mail/senha, sessões de 24 horas ou 30 dias e bibliotecas particulares.
-- Limitação temporária de login/cadastro por IP, com resposta 429 e prazo de espera.
-- Avaliações particulares de 0,5 a 5 estrelas, com meias estrelas e edição/remoção.
-- Catálogo compartilhado com status e alterações pessoais separados por usuário.
-- Biblioteca em cards, capas opcionais e formulários em modais.
-- Busca por título e autor, combinada com filtro de status.
-- Vários autores e gêneros por livro, com catálogo fixo de 19 gêneros, incluindo **Outros**.
-- Cinco status: **Quero ler**, **Lendo**, **Lido**, **Relendo** e **Abandonado**.
-- Validação de dados, prevenção de duplicidades e persistência em PostgreSQL.
-- Migração de SQLite para PostgreSQL com backup, preservação de IDs e conferência dos registros.
-- Dois contêineres integrados pelo Docker Compose: aplicação e banco de dados.
-- Testes de API, frontend, terminal, concorrência e transferência de dados, com workflow no GitHub Actions.
+**[Acessar aplicação](https://bookvault.gabrielweil.cloud/)** · **[Documentação da API](https://bookvault.gabrielweil.cloud/docs)**
 
-| Camada | Tecnologias |
-| --- | --- |
-| API | Python, FastAPI e Uvicorn |
-| Modelagem e validação | SQLAlchemy e Pydantic |
-| Banco principal | PostgreSQL 18, com driver Psycopg 3 |
-| Compatibilidade e migração | SQLite |
-| Interface web | HTML, CSS e JavaScript puro |
-| Testes | unittest, HTTP e JavaScript com Node.js |
-| Implantação | VPS Ubuntu, Docker Compose e Caddy com HTTPS |
+Crie uma conta para explorar o projeto. Cada usuário possui sua própria biblioteca, com status de leitura, avaliações e personalizações independentes.
 
-Revisão documental: **14/12/2026**. Última suíte completa: **113 testes aprovados**,
-também confirmados no GitHub Actions. Publicação manual na VPS concluída, com
-login e biblioteca disponíveis via HTTPS. O estudante confirmou adição, edição,
-remoção e uso de duas contas no site. Verificações operacionais pendentes estão
-registradas no [roteiro de produção](docs/PRODUCAO.md).
+## Funcionalidades
+
+- Cadastro e autenticação de usuários, com opção de manter a sessão por 30 dias.
+- Cadastro, consulta, edição e exclusão de livros.
+- Busca por título e autor, combinada com filtro por status.
+- Associação de múltiplos autores e gêneros por livro.
+- Cinco status de leitura: Quero ler, Lendo, Lido, Relendo e Abandonado.
+- Avaliações de 0,5 a 5 estrelas, com edição e remoção.
+- Capas opcionais por URL, biblioteca em cards e formulários em modais.
+- Catálogo compartilhado com bibliotecas e alterações particulares por usuário.
+- Gerenciamento de autores, com edição e exclusão do catálogo restritas à administração.
+
+## Tecnologias
+
+| Camada | Ferramentas |
+|---|---|
+| Backend | Python, FastAPI, SQLAlchemy e Pydantic |
+| Banco de dados | PostgreSQL e Psycopg |
+| Frontend | HTML, CSS e JavaScript |
+| Testes | unittest e testes JavaScript com Node.js |
+| Integração contínua | GitHub Actions |
+| Hospedagem | VPS Ubuntu, Docker Compose e Caddy com HTTPS |
+| Versionamento | Git e GitHub |
+
+## Qualidade e implantação
+
+- 113 testes automatizados aprovados no GitHub Actions.
+- Validação de dados e prevenção de cadastros duplicados.
+- Senhas protegidas com hash Argon2id.
+- Sessões com cookies HttpOnly, Secure em produção e proteção CSRF.
+- Limitação de tentativas de login e cadastro por IP.
+- Migração de SQLite para PostgreSQL com backup e conferência dos dados.
+- Aplicação e banco em contêineres separados, com volume persistente.
+- Publicação com domínio próprio, HTTPS e banco sem porta pública.
+
+## Documentação
+
+- [Configuração e operação em produção](docs/PRODUCAO.md)
+- [Requisitos e regras de negócio](REQUISITOS.md)
+- [Usuários, autenticação e bibliotecas particulares](docs/USUARIOS.md)
+- [Limites de tentativas](docs/LIMITES.md)
+
+## Próxima evolução
+
+Integração com a Open Library para pesquisar livros e adicioná-los à biblioteca pessoal. A funcionalidade ainda não está implementada.
 
 ## Executar com Docker — recomendado
 
