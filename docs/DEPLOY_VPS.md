@@ -1,16 +1,18 @@
 ﻿# Executar o Book Vault na VPS com Docker
 
-**08/12/2026:** para a nova VPS, seguir [o roteiro de produção](PRODUCAO.md)
+**14/12/2026:** aplicação publicada em [Book Vault](https://bookvault.gabrielweil.cloud/).
+Para a VPS atual, seguir [o roteiro de produção](PRODUCAO.md)
 com `compose.producao.yaml` isoladamente. Os comandos sem `-f` abaixo descrevem
-a configuração local/anterior. Os novos arquivos ainda não foram implantados.
+a configuração local/anterior e ficam como referência histórica.
 
 O Compose executa dois serviços: `book-vault` (FastAPI e frontend) e `postgres`
 (PostgreSQL 18). A aplicação usa usuário sem root e Uvicorn sem reload. O banco
 armazena seus arquivos em volume persistente montado em `/var/lib/postgresql`.
 
-Revisão: 02/12/2026. Este é um guia de preparação: não confirma implantação em uma
-VPS. A aplicação foi validada localmente, inclusive limitação de tentativas.
-Permissões do banco, domínio/HTTPS e IP real do proxy ainda precisam ser configurados.
+Os detalhes atuais da restauração, permissões e Caddy estão em `PRODUCAO.md`.
+Domínio/HTTPS, IP real, portas externas e cookies/logout foram conferidos.
+Reinício e backups automáticos externos continuam pendentes. Não usar os
+comandos locais deste guia para administrar produção sem o `-f` correspondente.
 
 ## Preparar
 

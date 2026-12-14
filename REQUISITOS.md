@@ -1,6 +1,6 @@
 # Book Vault API — requisitos e decisões vigentes
 
-Revisão: 02/12/2026. Este documento consolida as decisões aprovadas e substitui
+Revisão: 14/12/2026. Este documento consolida as decisões aprovadas e substitui
 as descrições históricas da versão de biblioteca única. Não confundir planos
 futuros com funcionalidades já implementadas.
 
@@ -225,8 +225,9 @@ está implementado. Alterar status preserva os demais campos e a avaliação.
   HTTP real e eventos JavaScript. Node usa DOM simplificado; conferências visuais
   e de cliques/teclado foram feitas separadamente no Chrome.
 - CI executa em push/PR/acionamento manual, sem acesso ao banco pessoal. Resultado
-  local não comprova Actions remoto; conferir depois do envio. Nenhuma implantação
-  automática ou hospedagem pública foi concluída por esses testes.
+  local não comprova Actions remoto; as execuções remotas das etapas anteriores
+  foram conferidas com 113 testes aprovados. Hospedagem foi feita manualmente,
+  separada desses testes; não há implantação automática pelo Actions.
 - Guias devem refletir o código e distinguir implementado, histórico e futuro.
   A revisão documental de 02/12/2026 não altera regras de negócio.
 
@@ -235,15 +236,24 @@ está implementado. Alterar status preserva os demais campos e a avaliação.
 - Preparação em 08/12/2026: `compose.producao.yaml` independente, credenciais
   separadas e PostgreSQL sem publicação de porta. A aplicação será dona dos
   objetos do próprio schema para manter a inicialização atual; não é limitada
-  somente a DML. Roteiro em `docs/PRODUCAO.md`, ainda sem implantação na VPS.
+  somente a DML. Implantado na VPS; roteiro em `docs/PRODUCAO.md`.
 
-- Antes da publicação: validar limites/IP do proxy na VPS,
-  configurar domínio/HTTPS/origem/cookies, permissões mínimas
-  do PostgreSQL e backup externo com restauração validada. Ainda não implementados
-  integralmente nem verificados em uma VPS nesta revisão.
+- Publicado em `https://bookvault.gabrielweil.cloud/`: Caddy no host com HTTPS e
+  redirecionamento HTTP, origem/cookies Secure configurados, banco restaurado e
+  credencial da aplicação sem privilégios administrativos. O estudante confirmou
+  login com duas contas, adição, edição e remoção no site. Banco local e VPS não
+  sincronizam. Contagens e ownership foram conferidos no destino; igualdade
+  integral de registros/sequências foi ensaiada localmente, não comprovada na VPS.
+- Validação pública confirmada: IP real e rejeição de cabeçalho forjado, porta
+  443 acessível com 5432/8000 inacessíveis externamente, cookie Secure/HttpOnly/Lax
+  e logout removendo o cookie e mantendo login após F5. Casos negativos de sessão,
+  CSRF e rate limit seguem cobertos localmente/CI; não são auditoria pública.
+- Pendências operacionais: testar reinício e configurar backup automático externo
+  com retenção e restauração. Não foram concluídos nesta etapa.
 - Busca e seleção explícitas no catálogo local compartilhado continuam pendentes;
   reutilização de registro no cadastro manual já funciona, mas não é essa busca.
-- Open Library permanece em espera: pesquisa sob demanda com identificação,
+- Próxima funcionalidade aprovada: Open Library, ainda não implementada.
+  Pesquisa sob demanda com identificação,
   cache, controle agregado de chamadas e respeito às regras do fornecedor; sem
   dumps ou coleta em massa. Rever diretrizes e termos ao retomar a integração.
 - Histórico de releituras, ISBN/edições, homônimos e upload de capas são futuros.

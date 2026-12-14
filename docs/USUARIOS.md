@@ -1,9 +1,14 @@
 # Usuários, bibliotecas pessoais e avaliações
 
-Revisão documental: 03/12/2026. Cadastro, login, sessão de 24 horas ou 30 dias, isolamento,
+Revisão documental: 14/12/2026. Cadastro, login, sessão de 24 horas ou 30 dias, isolamento,
 interface web e avaliações estão implementados. A última suíte completa passou
 com 113 testes. As contagens menores nas seções datadas registram etapas anteriores,
-não a contagem atual. A revisão não muda regras nem verifica uma implantação remota.
+não a contagem atual. Publicação manual em HTTPS concluída; o estudante confirmou
+login e uso de duas bibliotecas, adição, edição e remoção pelo site. Cookies,
+Secure/HttpOnly/SameSite=Lax foram conferidos no navegador. Sair removeu o cookie
+e F5 manteve a tela de login. IP real e rejeição de cabeçalho forjado também foram
+confirmados nos testes públicos; replay após logout foi coberto localmente/CI.
+Estado e operação da VPS em [PRODUCAO.md](PRODUCAO.md). Esta revisão não muda regras.
 
 ## Modelos e preparação da biblioteca
 
