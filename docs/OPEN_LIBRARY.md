@@ -90,6 +90,13 @@ a documentação agradece esse crédito, sem apresentá-lo como condição geral
 
 ## Antes de implementar
 
+Em 14/12/2026, após publicação e testes manuais do site, o estudante escolheu a
+Open Library como próxima funcionalidade. A integração ainda não foi iniciada.
+Retomar a revisão das diretrizes oficiais, definir obra versus edição, busca,
+seleção e vínculo com a biblioteca, sem mudar regras de dados sem aprovação.
+Backups automáticos externos e teste de reinício da VPS continuam pendências
+operacionais separadas; não são concluídos por essa decisão de prioridade.
+
 Usuários e isolamento já foram concluídos. Implementar a busca/seleção no catálogo
 local e, ao retomar a integração, o cliente externo com cache/limites e a interface
 de seleção. Testar as falhas do fornecedor

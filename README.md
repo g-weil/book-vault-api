@@ -2,6 +2,9 @@
 
 Biblioteca pessoal para organizar livros, autores, gêneros e o andamento das leituras. Projeto de estudo e portfólio com API REST, interface web e menu de terminal.
 
+**[Acessar o Book Vault](https://bookvault.gabrielweil.cloud/)** — aplicação publicada
+em VPS Ubuntu com Caddy e HTTPS. Crie uma conta para usar sua biblioteca particular.
+
 ## Funcionalidades e tecnologias
 
 - Cadastro, consulta, edição e exclusão de livros e autores.
@@ -26,11 +29,13 @@ Biblioteca pessoal para organizar livros, autores, gêneros e o andamento das le
 | Compatibilidade e migração | SQLite |
 | Interface web | HTML, CSS e JavaScript puro |
 | Testes | unittest, HTTP e JavaScript com Node.js |
-| Implantação | Docker e Docker Compose |
+| Implantação | VPS Ubuntu, Docker Compose e Caddy com HTTPS |
 
-Revisão documental: **02/12/2026**. Implementação verificada localmente, com
-**113 testes aprovados** na última suíte completa. A hospedagem pública ainda não
-foi executada; os preparativos pendentes estão no final deste documento.
+Revisão documental: **14/12/2026**. Última suíte completa: **113 testes aprovados**,
+também confirmados no GitHub Actions. Publicação manual na VPS concluída, com
+login e biblioteca disponíveis via HTTPS. O estudante confirmou adição, edição,
+remoção e uso de duas contas no site. Verificações operacionais pendentes estão
+registradas no [roteiro de produção](docs/PRODUCAO.md).
 
 ## Executar com Docker — recomendado
 
@@ -464,11 +469,16 @@ Por padrão, o acesso fica restrito à máquina hospedeira. Para acessar a VPS p
 ssh -L 8080:127.0.0.1:8000 usuario@IP_DA_VPS
 ```
 
-Com o túnel aberto, acesse `http://127.0.0.1:8080/` e `http://127.0.0.1:8080/docs`. Para domínio e HTTPS, configure o proxy e o controle de acesso conforme o ambiente. A API exige login e isola as bibliotecas. Configure a origem pública e cookies Secure conforme o guia de usuários; validar o IP do proxy para os limites e concluir a configuração de produção antes da publicação.
+O túnel é uma alternativa para instalações privadas de desenvolvimento. Na produção
+atual, usar o domínio HTTPS: cookies Secure não são destinados ao login por HTTP
+do túnel. Caddy encaminha ao serviço local; detalhes em [PRODUCAO.md](docs/PRODUCAO.md).
 
 `docker compose down` preserva o volume. **Não use `docker compose down -v` se quiser manter os dados**, pois remove o volume. Mantenha o nome do projeto Compose ao atualizar para continuar utilizando o mesmo volume.
 
-Consulte [o guia de implantação na VPS](docs/DEPLOY_VPS.md) para configuração, atualizações e backup com `pg_dump`. A imagem e os dois serviços foram construídos e verificados localmente; o funcionamento na VPS precisa ser validado no destino. O modelo local usa um administrador do PostgreSQL; uma implantação de produção deve planejar permissões limitadas para a aplicação. Alterar somente este README não exige reconstruir ou reiniciar os serviços.
+Consulte [o roteiro de produção](docs/PRODUCAO.md) para configuração, atualizações
+e backup. A VPS usa credenciais separadas e a aplicação é dona somente dos seus
+objetos, sem superuser; o Compose local continua usando a configuração de estudo.
+Alterar somente este README não exige reconstruir ou reiniciar os serviços.
 
 ## Estrutura principal
 
@@ -530,7 +540,8 @@ volta para null, inclusive quando o status atual é outro.
 Implementada: 10 logins/minuto e 5 cadastros/10 minutos por IP, com 429 e
 Retry-After. Os contadores são em memória para um processo e reiniciam junto da
 aplicação. Contam chamadas válidas/inválidas e não bloqueiam contas no banco.
-Configurar o IP real do proxy e validar na VPS. Veja [os limites](docs/LIMITES.md).
+IP real do proxy e rejeição de cabeçalho forjado conferidos na VPS; o rate limit
+tem testes locais/CI. Veja [os limites](docs/LIMITES.md).
 
 ## Manutenção das sessões
 
@@ -541,26 +552,32 @@ gerenciador de senhas do navegador pode oferecer salvar e preencher as credencia
 essa oferta depende das configurações do navegador. A aplicação não guarda a senha
 no armazenamento JavaScript. **Sair** revoga a sessão em qualquer prazo.
 
-## O que falta antes da publicação
+## Publicação e verificações operacionais
 
-Preparação em 08/12/2026: [roteiro de produção](docs/PRODUCAO.md), Compose
-independente, credenciais separadas e banco sem porta publicada. Ainda não
-implantado na VPS; não combinar com o Compose local.
+Publicado em `https://bookvault.gabrielweil.cloud/` com Compose de produção
+independente, credenciais separadas, PostgreSQL sem porta publicada e Caddy no
+host encaminhando à API local. O banco foi restaurado de backup completo, com
+checksum conferido, oito tabelas e contagens correspondentes ao backup. O ensaio
+local comparou registros e sequências integralmente; na VPS foram verificadas
+contagens e propriedade das tabelas, além do teste de conexão como aplicação.
 
-- Preparar domínio, proxy HTTPS, origem pública e cookies Secure na VPS.
-- Separar credenciais/permissões do PostgreSQL para produção e configurar
-  backups fora da VPS, com restauração conferida.
-- Enviar as alterações quando autorizado e conferir os checks da PR no GitHub.
-  Os testes locais não comprovam hospedagem ou implantação automática.
+- Confirmados pelo estudante: IP real e rejeição de cabeçalho forjado, HTTPS
+  acessível com 8000/5432 inacessíveis externamente, cookie Secure/HttpOnly/Lax
+  e saída com remoção do cookie e tela de login preservada após F5.
+- Ensaiar reinício e configurar backups automáticos fora da VPS, com restauração.
+- Atualizar código por Git e reconstruir a imagem manualmente; Actions executa
+  testes, não faz implantação automática. Alterar documentação não exige rebuild.
 
-As configurações atuais foram verificadas localmente. Este repositório não inclui
-um endereço público implantado nesta revisão. Veja [o guia da VPS](docs/DEPLOY_VPS.md).
+O banco da VPS e o local são independentes e não sincronizam alterações.
+Veja [o roteiro atual](docs/PRODUCAO.md); os comandos Compose sem `-f` deste README
+são para desenvolvimento local, não para atualizar a instalação pública.
 
 ## Evoluções planejadas
 
 - Pesquisa e seleção explícitas no catálogo local compartilhado. Reutilizar um
   registro no cadastro manual já funciona, mas a tela de busca no catálogo é futura.
-- Integração sob demanda com Open Library, sem importar dumps; a
+- Próxima funcionalidade escolhida: integração sob demanda com Open Library,
+  sem importar dumps; a
   [revisão e o plano](docs/OPEN_LIBRARY.md) precisam ser retomados antes de integrar.
 - Confirmação de e-mail, recuperação de senha, ISBN/edições, autores homônimos,
   histórico de releituras e upload de capas.
